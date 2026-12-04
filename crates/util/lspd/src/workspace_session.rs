@@ -1,20 +1,18 @@
 use crate::daemon::{DaemonError, DaemonResult, SpawnOptions, Timeouts};
 use crate::diagnostics_store::{DiagnosticsStore, Freshness};
-use crate::file_watcher::is_ignored_directory_name;
+use crate::file_watcher::{WatchedFiles, discover};
 use crate::hooks::{TestHooks, TestPoint};
 use crate::language_catalog::{DiagnosticsMode, ServerSpec};
-use crate::language_server::{self, Command, Opened, ServerState, Shared};
+use crate::language_server::{self, Command, Opened, Phase, Shared};
 use crate::protocol::{CallError, LSP_CONTENT_MODIFIED};
-use crate::uri::{path_to_uri, uri_to_path};
-use ignore::WalkBuilder;
+use crate::uri::uri_to_path;
 use lsp_types::request::{DocumentDiagnosticRequest, Request};
 use lsp_types::{
     DocumentDiagnosticReport, DocumentDiagnosticReportResult, PublishDiagnosticsParams, TextDocumentIdentifier, Uri,
 };
-use nix::sys::signal::{Signal, kill};
-use nix::unistd::Pid;
 use serde_json::{Value, json};
 use std::collections::{HashSet, VecDeque};
+use std::mem::take;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::select;
@@ -25,6 +23,7 @@ use tokio::time::{sleep, timeout};
 const LSP_SERVER_CANCELLED: i32 = -32802;
 const TRANSIENT_RETRY_LIMIT: u32 = 3;
 const TRANSIENT_RETRY_DELAY: Duration = Duration::from_millis(500);
+const COMMAND_CAPACITY: usize = 100;
 
 pub(crate) enum Refresh {
     Uri(Uri),
@@ -36,55 +35,63 @@ pub(crate) enum Refresh {
 #[derive(Clone)]
 pub(crate) struct WorkspaceSession {
     commands: mpsc::Sender<Command>,
-    state: watch::Sender<ServerState>,
-    pid: Option<i32>,
+    phase: watch::Sender<Phase>,
     diagnostics: DiagnosticsStore,
     refresh: mpsc::UnboundedSender<Refresh>,
-    mode: DiagnosticsMode,
     timeouts: Timeouts,
     hooks: TestHooks,
 }
 
 impl WorkspaceSession {
-    pub(crate) fn spawn(root: &Path, server: &'static ServerSpec, options: &SpawnOptions) -> DaemonResult<Self> {
-        let state =
-            watch::Sender::new(ServerState { initialized: false, ready: !server.reports_server_status, alive: true });
+    pub(crate) fn spawn(root: &Path, server: &'static ServerSpec, options: &SpawnOptions) -> Self {
+        let phase = watch::Sender::new(Phase::Starting);
         let diagnostics = DiagnosticsStore::new(options.timeouts.diagnostics_settle);
         let (refresh, refresh_rx) = mpsc::unbounded_channel();
+        let (commands, command_rx) = mpsc::channel(COMMAND_CAPACITY);
         let shared = Shared {
-            state: state.clone(),
+            phase: phase.clone(),
             diagnostics: diagnostics.clone(),
             refresh: refresh.clone(),
             hooks: options.hooks.clone(),
         };
-        let command = options.command.clone().unwrap_or_else(|| server.command());
-        let spawned = language_server::spawn(root, server, &command, shared)?;
-        let session = Self {
-            commands: spawned.commands,
-            state,
-            pid: spawned.pid,
-            diagnostics,
-            refresh,
-            mode: server.diagnostics_mode,
-            timeouts: options.timeouts,
-            hooks: options.hooks.clone(),
-        };
-        tokio::spawn(session.clone().run_refresh(root.to_path_buf(), server, refresh_rx));
-        Ok(session)
+        let (watched, installed) = WatchedFiles::new(root, server, &options.watcher);
+        language_server::spawn(root, server, options, shared, command_rx, watched);
+        let session =
+            Self { commands, phase, diagnostics, refresh, timeouts: options.timeouts, hooks: options.hooks.clone() };
+        tokio::spawn(session.clone().run_refresh(root.to_path_buf(), server, refresh_rx, installed));
+        session
+    }
+
+    pub(crate) fn phase(&self) -> Phase {
+        self.phase.borrow().clone()
     }
 
     pub(crate) async fn wait_until_initialized(&self) -> DaemonResult<()> {
-        let mut state = self.state.subscribe();
-        let initialized = state.wait_for(|state| state.initialized || !state.alive).await.is_ok_and(|s| s.initialized);
-        if initialized { Ok(()) } else { Err(DaemonError::LspInitializeFailed) }
+        let mut phase = self.phase.subscribe();
+        let phase =
+            phase.wait_for(|phase| !matches!(phase, Phase::Starting)).await.map_err(|_| DaemonError::ShuttingDown)?;
+        match &*phase {
+            Phase::Running { .. } => Ok(()),
+            Phase::Failed { error, .. } => Err(DaemonError::LspStartFailed(error.clone())),
+            Phase::Starting | Phase::Stopped => {
+                Err(DaemonError::LspStartFailed("the language server stopped".to_owned()))
+            }
+        }
     }
 
     pub(crate) async fn wait_until_ready(&self, bound: Duration) {
-        let mut state = self.state.subscribe();
-        let ready = timeout(bound, state.wait_for(|state| state.ready || !state.alive));
+        let mut state = self.phase.subscribe();
+        let ready = timeout(
+            bound,
+            state.wait_for(|phase| !phase.is_live() || matches!(phase, Phase::Running { ready: true, .. })),
+        );
         if self.hooks.observe_pending(TestPoint::ReadyWait, ready).await.is_err() {
             tracing::warn!("Language server still loading after {}s; sending requests anyway", bound.as_secs());
-            self.state.send_modify(|state| state.ready = true);
+            self.phase.send_modify(|phase| {
+                if let Phase::Running { ready, .. } = phase {
+                    *ready = true;
+                }
+            });
         }
     }
 
@@ -110,20 +117,12 @@ impl WorkspaceSession {
         self.diagnostics.get(uri)
     }
 
-    pub(crate) async fn shutdown(&self) {
-        let _ = self.commands.send(Command::Shutdown).await;
+    pub(crate) fn shutdown(&self) {
+        self.phase.send_if_modified(|phase| phase.finish(None));
     }
 
-    pub(crate) fn is_alive(&self) -> bool {
-        self.state.borrow().alive
-    }
-
-    pub(crate) fn kill(&self) {
-        if self.state.send_if_modified(|state| std::mem::replace(&mut state.alive, false))
-            && let Some(pid) = self.pid
-        {
-            let _ = kill(Pid::from_raw(pid), Signal::SIGKILL);
-        }
+    pub(crate) fn kill(&self, reason: String) {
+        self.phase.send_if_modified(|phase| phase.finish(Some(reason)));
     }
 
     async fn barrier(&self, job: fn(oneshot::Sender<()>) -> Refresh) {
@@ -150,8 +149,11 @@ impl WorkspaceSession {
     }
 
     async fn refresh_uri(&self, uri: &Uri) -> Freshness {
+        let Phase::Running { diagnostics_mode: mode, .. } = *self.phase.borrow() else {
+            return Freshness::Unconfirmed;
+        };
         let held = self.open(uri).await;
-        let freshness = match (self.mode, held.opened) {
+        let freshness = match (mode, held.opened) {
             (_, Opened::Missing) => Freshness::Unconfirmed,
             (DiagnosticsMode::Push, Opened::Synced { version_before }) => {
                 let fresh = self.diagnostics.wait_for_uri_fresh(uri, version_before, self.timeouts.diagnostics);
@@ -204,12 +206,24 @@ impl WorkspaceSession {
         }
     }
 
-    async fn run_refresh(self, root: PathBuf, server: &'static ServerSpec, mut jobs: mpsc::UnboundedReceiver<Refresh>) {
-        let discovered = tokio::task::spawn_blocking(move || discover(&root, server)).await.unwrap_or_default();
+    async fn run_refresh(
+        self,
+        root: PathBuf,
+        server: &'static ServerSpec,
+        mut jobs: mpsc::UnboundedReceiver<Refresh>,
+        installed: oneshot::Receiver<()>,
+    ) {
+        let mut phase = self.phase.subscribe();
+        let started = phase.wait_for(|phase| !matches!(phase, Phase::Starting)).await;
+        if !started.is_ok_and(|phase| matches!(*phase, Phase::Running { .. })) {
+            return;
+        }
+        if installed.await.is_err() {
+            return;
+        }
         let mut queue = Jobs::default();
-        queue.push(Refresh::Stale(discovered));
-        let mut state = self.state.subscribe();
-        while self.is_alive() {
+        queue.push(Refresh::Stale(discover(root, server).await));
+        while self.phase.borrow().is_live() {
             while let Ok(job) = jobs.try_recv() {
                 queue.push(job);
             }
@@ -225,7 +239,7 @@ impl WorkspaceSession {
                         Some(job) => queue.push(job),
                         None => return,
                     },
-                    _ = state.wait_for(|state| !state.alive) => return,
+                    _ = phase.wait_for(|phase| !phase.is_live()) => return,
                 },
             }
         }
@@ -269,7 +283,7 @@ impl Jobs {
             Refresh::Stale(uris) => self.stale.extend(uris),
             Refresh::Barrier(done) => self.queue.push_back(Job::Barrier(done)),
             Refresh::Workspace(done) => {
-                for uri in std::mem::take(&mut self.stale) {
+                for uri in take(&mut self.stale) {
                     self.enqueue(uri);
                 }
                 self.queue.push_back(Job::Barrier(done));
@@ -291,17 +305,6 @@ impl Jobs {
             self.queue.push_back(Job::Uri(uri));
         }
     }
-}
-
-fn discover(root: &Path, server: &ServerSpec) -> Vec<Uri> {
-    WalkBuilder::new(root)
-        .standard_filters(true)
-        .filter_entry(|entry| entry.depth() == 0 || !is_ignored_directory_name(entry.file_name()))
-        .build()
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_some_and(|file_type| file_type.is_file()) && server.serves(entry.path()))
-        .filter_map(|entry| path_to_uri(entry.path()).ok())
-        .collect()
 }
 
 fn document_uri(method: &str, params: &Value) -> Option<Uri> {

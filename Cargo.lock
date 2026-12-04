@@ -1643,6 +1643,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "clankerdiff-fswatch"
+version = "0.10.9"
+dependencies = [
+ "ignore",
+ "notify",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "clankerdiff-git"
 version = "0.10.9"
 dependencies = [
@@ -1658,6 +1669,7 @@ dependencies = [
 name = "clankerdiff-lspd"
 version = "0.10.9"
 dependencies = [
+ "clankerdiff-fswatch",
  "clankerdiff-lspd",
  "clap",
  "futures",
@@ -1665,7 +1677,6 @@ dependencies = [
  "ignore",
  "lsp-types",
  "nix",
- "notify",
  "serde",
  "serde_json",
  "sha2",
@@ -1802,11 +1813,10 @@ name = "clankerdiff-watch"
 version = "0.10.10"
 dependencies = [
  "clankerdiff-core",
+ "clankerdiff-fswatch",
  "clankerdiff-git",
  "clankerdiff-watch",
  "ignore",
- "notify",
- "tempfile",
  "thiserror 2.0.21",
  "tokio",
 ]

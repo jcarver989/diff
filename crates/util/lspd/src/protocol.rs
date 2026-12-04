@@ -43,7 +43,7 @@ pub(crate) struct LspErrorResponse {
     pub(crate) message: String,
 }
 
-pub(crate) const PROTOCOL_VERSION: u32 = 5;
+pub(crate) const PROTOCOL_VERSION: u32 = 6;
 pub(crate) const LSP_CONTENT_MODIFIED: i32 = -32801;
 const MAX_MESSAGE_SIZE: usize = 16 * 1024 * 1024;
 

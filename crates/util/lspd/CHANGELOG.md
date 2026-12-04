@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- `DaemonError::LspStartFailed(String)` replaces `LspSpawnFailed(String)` and `LspInitializeFailed`. Match the new variant for candidate startup failures; `LspInitializeTimedOut` remains distinct.
+
 ## [0.10.9](https://github.com/jcarver989/diff/compare/clankerdiff-lspd-v0.10.8...clankerdiff-lspd-v0.10.9) - 2026-12-01
 
 ### Other

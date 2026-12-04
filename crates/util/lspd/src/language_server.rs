@@ -1,48 +1,77 @@
-use crate::daemon::{DaemonError, DaemonResult};
+use crate::daemon::SpawnOptions;
 use crate::diagnostics_store::DiagnosticsStore;
-use crate::file_watcher::{WatchBatch, WatchedFiles, elapsed};
+use crate::file_watcher::{WatchBatch, WatchEvent, WatchedFiles};
 use crate::hooks::{TestHooks, TestPoint};
-use crate::language_catalog::{DiagnosticsMode, LanguageId, ServerCommand, ServerSpec};
+use crate::language_catalog::{Candidate, DiagnosticsMode, LanguageId, ServerCommand, ServerSpec};
 use crate::pending_requests::PendingRequests;
 use crate::protocol::{CallError, LspErrorResponse};
 use crate::uri::{path_to_uri, uri_to_path};
 use crate::workspace_session::Refresh;
+use clankerdiff_fswatch::Batch;
 use futures::{SinkExt, StreamExt};
 use lsp_types::notification::{
     Cancel, DidChangeWatchedFiles, DidCloseTextDocument, DidOpenTextDocument, DidSaveTextDocument, Initialized,
     Notification, PublishDiagnostics,
 };
 use lsp_types::request::{
-    Initialize, RegisterCapability, Request, UnregisterCapability, WorkDoneProgressCreate, WorkspaceDiagnosticRefresh,
+    Initialize, RegisterCapability, Request, ShowMessageRequest, UnregisterCapability, WorkDoneProgressCreate,
+    WorkspaceDiagnosticRefresh,
 };
 use lsp_types::{
-    DidChangeWatchedFilesParams, DidChangeWatchedFilesRegistrationOptions, DidCloseTextDocumentParams,
-    DidOpenTextDocumentParams, DidSaveTextDocumentParams, RegistrationParams, TextDocumentIdentifier, TextDocumentItem,
-    UnregistrationParams, Uri,
+    DidChangeWatchedFilesParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams, DidSaveTextDocumentParams,
+    TextDocumentIdentifier, TextDocumentItem, Uri,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
+use std::env;
+use std::ffi::OsStr;
 use std::hash::{Hash, Hasher};
 use std::io::{self, ErrorKind};
+use std::iter::once;
+use std::mem::take;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::{Stdio, id};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command as Process};
 use tokio::select;
 use tokio::sync::{mpsc, oneshot, watch};
+use tokio::time::{Instant, timeout};
 use tokio_util::bytes::{Buf, BytesMut};
 use tokio_util::codec::{Decoder, Encoder, FramedRead, FramedWrite};
 
 const INITIALIZE_REQUEST_ID: i64 = 1;
 const SERVER_STATUS_METHOD: &str = "experimental/serverStatus";
 const REQUEST_RECEIVED_METHOD: &str = "lspd/testing/requestReceived";
+const STOPPED_WHILE_STARTING: &str = "it was stopped before it finished starting";
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct ServerState {
-    pub(crate) initialized: bool,
-    pub(crate) ready: bool,
-    pub(crate) alive: bool,
+#[derive(Clone, Debug)]
+pub(crate) enum Phase {
+    Starting,
+    Running { diagnostics_mode: DiagnosticsMode, ready: bool },
+    Failed { error: String, at: Instant },
+    Stopped,
+}
+
+impl Phase {
+    pub(crate) const fn is_live(&self) -> bool {
+        matches!(self, Self::Starting | Self::Running { .. })
+    }
+
+    pub(crate) fn finish(&mut self, failure: Option<String>) -> bool {
+        match self {
+            Self::Starting => {
+                let error = failure.unwrap_or_else(|| STOPPED_WHILE_STARTING.to_owned());
+                *self = Self::Failed { error, at: Instant::now() };
+                true
+            }
+            Self::Running { .. } => {
+                *self = Self::Stopped;
+                true
+            }
+            Self::Failed { .. } | Self::Stopped => false,
+        }
+    }
 }
 
 pub(crate) enum Command {
@@ -50,7 +79,6 @@ pub(crate) enum Command {
     Open { uri: Uri, content: Option<String>, reply: oneshot::Sender<Opened> },
     Close { uri: Uri },
     MarkWritten { uri: Uri },
-    Shutdown,
 }
 
 #[derive(Clone, Copy)]
@@ -59,13 +87,9 @@ pub(crate) enum Opened {
     Missing,
 }
 
-pub(crate) struct Spawned {
-    pub(crate) commands: mpsc::Sender<Command>,
-    pub(crate) pid: Option<i32>,
-}
-
+#[derive(Clone)]
 pub(crate) struct Shared {
-    pub(crate) state: watch::Sender<ServerState>,
+    pub(crate) phase: watch::Sender<Phase>,
     pub(crate) diagnostics: DiagnosticsStore,
     pub(crate) refresh: mpsc::UnboundedSender<Refresh>,
     pub(crate) hooks: TestHooks,
@@ -80,14 +104,19 @@ struct Document {
     needs_save: bool,
 }
 
-struct LanguageServer {
+struct Connection {
     process: Child,
     reader: FramedRead<ChildStdout, LspCodec>,
     writer: FramedWrite<ChildStdin, LspCodec>,
+}
+
+struct LanguageServer {
+    connection: Connection,
     commands: mpsc::Receiver<Command>,
     pending: PendingRequests<Result<Value, CallError>>,
     documents: HashMap<Uri, Document>,
     watched: WatchedFiles,
+    deferred_registrations: Vec<Incoming>,
     server: &'static ServerSpec,
     shared: Shared,
 }
@@ -95,71 +124,243 @@ struct LanguageServer {
 pub(crate) fn spawn(
     root: &Path,
     server: &'static ServerSpec,
-    command: &ServerCommand,
+    options: &SpawnOptions,
     shared: Shared,
-) -> DaemonResult<Spawned> {
-    let program = resolve_command(root, &command.command);
-    let mut process = Process::new(&program)
-        .current_dir(root)
-        .args(&command.args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| DaemonError::LspSpawnFailed(format!("{}: {e}", program.display())))?;
-    let missing = |pipe: &str| DaemonError::LspSpawnFailed(format!("Failed to capture {pipe}"));
-    let stdin = process.stdin.take().ok_or_else(|| missing("stdin"))?;
-    let stdout = process.stdout.take().ok_or_else(|| missing("stdout"))?;
-    let pid = process.id().and_then(|id| i32::try_from(id).ok());
-    let (commands, command_rx) = mpsc::channel(100);
-    let actor = LanguageServer {
-        process,
-        reader: FramedRead::new(stdout, LspCodec),
-        writer: FramedWrite::new(stdin, LspCodec),
-        commands: command_rx,
+    commands: mpsc::Receiver<Command>,
+    watched: WatchedFiles,
+) {
+    let root = root.to_path_buf();
+    let options = options.clone();
+    tokio::spawn(async move {
+        let phase = shared.phase.clone();
+        let mut stopped = phase.subscribe();
+        let failure = select! {
+            _ = stopped.wait_for(|phase| !phase.is_live()) => None,
+            failure = run(&root, server, &options, shared, commands, watched) => failure,
+        };
+        phase.send_if_modified(|phase| phase.finish(failure));
+    });
+}
+
+async fn run(
+    root: &Path,
+    server: &'static ServerSpec,
+    options: &SpawnOptions,
+    shared: Shared,
+    commands: mpsc::Receiver<Command>,
+    watched: WatchedFiles,
+) -> Option<String> {
+    let deadline = Instant::now() + options.timeouts.request;
+    let connected = connect(root, server, options.command.as_ref(), options.search_path.as_deref(), deadline).await;
+    let (connection, candidate, early) = match connected {
+        Ok(connected) => connected,
+        Err(error) => return Some(error),
+    };
+    let mut actor = LanguageServer {
+        connection,
+        commands,
         pending: PendingRequests::starting_at(INITIALIZE_REQUEST_ID + 1),
         documents: HashMap::new(),
-        watched: WatchedFiles::new(root),
+        watched,
+        deferred_registrations: Vec::new(),
         server,
         shared,
     };
-    tokio::spawn(actor.run(root.to_path_buf()));
-    Ok(Spawned { commands, pid })
+    let started = actor.shared.phase.send_if_modified(|phase| {
+        let starting = matches!(phase, Phase::Starting);
+        if starting {
+            *phase = Phase::Running {
+                diagnostics_mode: candidate.diagnostics_mode,
+                ready: !candidate.reports_server_status,
+            };
+        }
+        starting
+    });
+    if !started {
+        return None;
+    }
+    for message in early {
+        actor.receive(message).await;
+    }
+    actor.serve().await;
+    actor.pending.fail_all(|| Err(CallError::Closed));
+    None
+}
+
+async fn connect(
+    root: &Path,
+    server: &'static ServerSpec,
+    command: Option<&ServerCommand>,
+    search_path: Option<&OsStr>,
+    deadline: Instant,
+) -> Result<(Connection, &'static Candidate, Vec<Incoming>), String> {
+    let mut rejected = Vec::new();
+    let mut attempts = Vec::new();
+    let candidates = if command.is_some() { &server.candidates[..1] } else { server.candidates };
+    for candidate in candidates {
+        let (program, args) = match command {
+            Some(command) => (command.command.as_str(), command.args.clone()),
+            None => (candidate.program, candidate.args.iter().map(ToString::to_string).collect()),
+        };
+        let programs = locate(root, program, search_path);
+        if programs.is_empty() {
+            rejected.push(format!("`{program}` was not found in node_modules/.bin or on PATH"));
+        }
+        attempts.extend(programs.into_iter().map(|program| (candidate, program, args.clone())));
+    }
+    let count = attempts.len();
+    for (index, (candidate, program, args)) in attempts.into_iter().enumerate() {
+        let mut connection = match Connection::spawn(root, &program, &args) {
+            Ok(connection) => connection,
+            Err(err) => {
+                rejected.push(format!("`{}` could not be spawned: {err}", program.display()));
+                continue;
+            }
+        };
+        let initialize = connection.initialize(root, candidate.diagnostics_mode);
+        let left = u32::try_from(count - index).unwrap_or(u32::MAX);
+        let result = if left == 1 {
+            initialize.await
+        } else {
+            timeout(deadline.saturating_duration_since(Instant::now()) / left, initialize)
+                .await
+                .unwrap_or_else(|_| Err(io::Error::new(ErrorKind::TimedOut, "timed out waiting for `initialize`")))
+        };
+        match result {
+            Ok(early) => return Ok((connection, candidate, early)),
+            Err(err) => {
+                tracing::warn!(program = %program.display(), %err, "Language server failed to initialize");
+                rejected.push(format!("`{}` failed to complete initialization: {err}", program.display()));
+            }
+        }
+    }
+    Err(rejected.join("; "))
+}
+
+fn locate(root: &Path, program: &str, search_path: Option<&OsStr>) -> Vec<PathBuf> {
+    let program = Path::new(program);
+    if program.components().count() > 1 {
+        return vec![root.join(program)];
+    }
+    let search_path = search_path.map(OsStr::to_os_string).or_else(|| env::var_os("PATH")).unwrap_or_default();
+    once(root.join("node_modules").join(".bin"))
+        .chain(env::split_paths(&search_path).map(|directory| root.join(directory)))
+        .map(|directory| directory.join(program))
+        .filter(|candidate| candidate.is_file())
+        .collect()
+}
+
+impl Connection {
+    fn spawn(root: &Path, program: &Path, args: &[String]) -> io::Result<Self> {
+        let mut process = Process::new(program)
+            .current_dir(root)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()?;
+        let missing = |pipe: &str| io::Error::other(format!("failed to capture {pipe}"));
+        let stdin = process.stdin.take().ok_or_else(|| missing("stdin"))?;
+        let stdout = process.stdout.take().ok_or_else(|| missing("stdout"))?;
+        Ok(Self { process, reader: FramedRead::new(stdout, LspCodec), writer: FramedWrite::new(stdin, LspCodec) })
+    }
+
+    async fn initialize(&mut self, root: &Path, mode: DiagnosticsMode) -> io::Result<Vec<Incoming>> {
+        let root_uri = path_to_uri(root).map_err(|err| io::Error::new(ErrorKind::InvalidInput, err))?;
+        let name = root.file_name().and_then(|name| name.to_str()).unwrap_or("workspace");
+        let mut workspace = json!({
+            "didChangeWatchedFiles": { "dynamicRegistration": true, "relativePatternSupport": false },
+        });
+        let mut text_document = json!({
+            "publishDiagnostics": { "relatedInformation": true },
+            "definition": { "dynamicRegistration": false, "linkSupport": true },
+            "references": { "dynamicRegistration": false },
+            "hover": { "dynamicRegistration": false, "contentFormat": ["markdown", "plaintext"] },
+            "documentSymbol": { "hierarchicalDocumentSymbolSupport": true },
+        });
+        if mode == DiagnosticsMode::Pull {
+            text_document["diagnostic"] = json!({ "dynamicRegistration": false, "relatedDocumentSupport": false });
+            workspace["diagnostics"] = json!({ "refreshSupport": true });
+        }
+        let params = json!({
+            "processId": id(),
+            "rootUri": root_uri,
+            "workspaceFolders": [{ "uri": root_uri, "name": name }],
+            "capabilities": {
+                "general": {},
+                "textDocument": text_document,
+                "workspace": workspace,
+                "experimental": { "serverStatusNotification": true },
+            },
+        });
+        self.send(json!({ "id": INITIALIZE_REQUEST_ID, "method": Initialize::METHOD, "params": params })).await?;
+        let mut early = Vec::new();
+        while let Some(message) = self.reader.next().await {
+            let message = match message {
+                Ok(message) => message,
+                Err(err) => {
+                    tracing::warn!(%err, "Error reading LSP message");
+                    continue;
+                }
+            };
+            if message.id.as_ref().and_then(Value::as_i64) == Some(INITIALIZE_REQUEST_ID) && message.method.is_none() {
+                if let Some(error) = message.error {
+                    return Err(io::Error::other(format!(
+                        "server rejected `initialize`: {} (code {})",
+                        error.message, error.code
+                    )));
+                }
+                self.send(json!({ "method": Initialized::METHOD, "params": {} })).await?;
+                return Ok(early);
+            }
+            if let (Some(id), Some(method)) = (&message.id, &message.method) {
+                self.send(reply(id, method)).await?;
+            } else if message.id.is_none() {
+                early.push(message);
+            }
+        }
+        Err(io::Error::new(ErrorKind::UnexpectedEof, "the server exited during `initialize`"))
+    }
+
+    async fn send(&mut self, mut message: Value) -> io::Result<()> {
+        message["jsonrpc"] = json!("2.0");
+        self.writer.send(message).await
+    }
 }
 
 impl LanguageServer {
-    async fn run(mut self, root: PathBuf) {
-        match self.initialize(&root).await {
-            Ok(()) => {
-                self.shared.state.send_modify(|state| state.initialized = true);
-                self.serve().await;
-            }
-            Err(err) => tracing::error!(%err, "Failed to initialize LSP transport"),
-        }
-        self.shared.state.send_modify(|state| state.alive = false);
-        self.pending.fail_all(|| Err(CallError::Closed));
-    }
-
     async fn serve(&mut self) {
         loop {
             select! {
-                message = self.reader.next() => match message {
+                message = self.connection.reader.next() => match message {
                     Some(Ok(message)) => self.receive(message).await,
                     Some(Err(err)) => tracing::warn!(%err, "Error reading LSP message"),
                     None => return,
                 },
                 command = self.commands.recv() => match command {
-                    Some(Command::Shutdown) | None => return,
                     Some(command) => self.handle(command).await,
+                    None => return,
                 },
-                Some(event) = self.watched.events.recv() => self.watched.accumulate(&event),
-                () = elapsed(&mut self.watched.debounce) => {
-                    let batch = self.watched.take();
+                event = self.watched.recv() => {
+                    let WatchEvent::Batch(batch) = event else {
+                        for message in take(&mut self.deferred_registrations) {
+                            self.receive(message).await;
+                        }
+                        continue;
+                    };
+                    if batch == Batch::Rescan {
+                        if self.watched.has_registrations() {
+                            tracing::warn!("File events were lost; restarting the language server on the next request");
+                            return;
+                        }
+                        self.mark_stale(self.shared.diagnostics.uris());
+                    }
+                    let batch = self.watched.classify(batch).await;
                     self.forward(batch).await;
                 }
                 id = self.pending.abandoned() => self.cancel(id).await,
-                _ = self.process.wait() => return,
+                _ = self.connection.process.wait() => return,
             }
         }
     }
@@ -179,7 +380,6 @@ impl LanguageServer {
             }
             Command::Close { uri } => self.close(uri).await,
             Command::MarkWritten { uri } => self.documents.entry(uri).or_default().needs_save = true,
-            Command::Shutdown => {}
         }
     }
 
@@ -207,7 +407,7 @@ impl LanguageServer {
             }));
         }
         document.content_hash = content_hash;
-        if std::mem::take(&mut document.needs_save) {
+        if take(&mut document.needs_save) {
             notifications.push(notification::<DidSaveTextDocument>(&DidSaveTextDocumentParams {
                 text_document: TextDocumentIdentifier::new(uri.clone()),
                 text: None,
@@ -233,7 +433,7 @@ impl LanguageServer {
         if document.holders > 0 {
             return;
         }
-        let refresh = std::mem::take(&mut document.needs_refresh);
+        let refresh = take(&mut document.needs_refresh);
         self.notify(notification::<DidCloseTextDocument>(&DidCloseTextDocumentParams {
             text_document: TextDocumentIdentifier::new(uri.clone()),
         }))
@@ -255,9 +455,12 @@ impl LanguageServer {
                 _ => true,
             })
             .collect();
-        self.mark_stale(changes.iter().map(|change| change.uri.clone()).chain(batch.discovered));
-        if !changes.is_empty() {
-            self.notify(notification::<DidChangeWatchedFiles>(&DidChangeWatchedFilesParams { changes })).await;
+        self.mark_stale(changes.iter().map(|change| change.uri.clone()).chain(batch.stale));
+        for changes in changes.chunks(256) {
+            self.notify(notification::<DidChangeWatchedFiles>(&DidChangeWatchedFilesParams {
+                changes: changes.to_vec(),
+            }))
+            .await;
         }
     }
 
@@ -274,74 +477,28 @@ impl LanguageServer {
         }
     }
 
-    async fn initialize(&mut self, root: &Path) -> io::Result<()> {
-        let root_uri = path_to_uri(root).map_err(|err| io::Error::new(ErrorKind::InvalidInput, err))?;
-        let pull = self.server.diagnostics_mode == DiagnosticsMode::Pull;
-        let name = root.file_name().and_then(|name| name.to_str()).unwrap_or("workspace");
-        let mut workspace = json!({
-            "didChangeWatchedFiles": { "dynamicRegistration": true, "relativePatternSupport": false },
-        });
-        let mut text_document = json!({
-            "publishDiagnostics": { "relatedInformation": true },
-            "definition": { "dynamicRegistration": false, "linkSupport": true },
-            "references": { "dynamicRegistration": false },
-            "hover": { "dynamicRegistration": false, "contentFormat": ["markdown", "plaintext"] },
-            "documentSymbol": { "hierarchicalDocumentSymbolSupport": true },
-        });
-        if pull {
-            text_document["diagnostic"] = json!({ "dynamicRegistration": false, "relatedDocumentSupport": false });
-            workspace["diagnostics"] = json!({ "refreshSupport": true });
-        }
-        let params = json!({
-            "processId": std::process::id(),
-            "rootUri": root_uri,
-            "workspaceFolders": [{ "uri": root_uri, "name": name }],
-            "capabilities": {
-                "general": {},
-                "textDocument": text_document,
-                "workspace": workspace,
-                "experimental": { "serverStatusNotification": true },
-            },
-        });
-        self.send(json!({ "id": INITIALIZE_REQUEST_ID, "method": Initialize::METHOD, "params": params })).await?;
-        while let Some(message) = self.reader.next().await {
-            let message = match message {
-                Ok(message) => message,
-                Err(err) => {
-                    tracing::warn!(%err, "Error reading LSP message");
-                    continue;
-                }
-            };
-            if message.id.as_ref().and_then(Value::as_i64) == Some(INITIALIZE_REQUEST_ID) {
-                if let Some(error) = message.error {
-                    return Err(io::Error::other(format!(
-                        "server rejected `initialize`: {} (code {})",
-                        error.message, error.code
-                    )));
-                }
-                return self.send(json!({ "method": Initialized::METHOD, "params": {} })).await;
-            }
-            self.receive(message).await;
-        }
-        Err(io::Error::new(ErrorKind::UnexpectedEof, "LSP closed during initialization"))
-    }
-
     async fn receive(&mut self, message: Incoming) {
+        if self.watched.starting()
+            && message.id.is_some()
+            && matches!(message.method.as_deref(), Some(RegisterCapability::METHOD | UnregisterCapability::METHOD))
+        {
+            self.deferred_registrations.push(message);
+            return;
+        }
         match (message.id, message.method) {
             (Some(id), Some(method)) => {
                 let response = match method.as_str() {
                     RegisterCapability::METHOD | UnregisterCapability::METHOD => {
-                        self.watch(&method, message.params);
-                        json!({ "id": id, "result": null })
+                        match self.watched.apply(&method, message.params).await {
+                            Ok(()) => json!({ "id": id, "result": null }),
+                            Err(err) => json!({ "id": id, "error": { "code": -32603, "message": err.to_string() } }),
+                        }
                     }
-                    WorkDoneProgressCreate::METHOD => json!({ "id": id, "result": null }),
                     WorkspaceDiagnosticRefresh::METHOD => {
                         self.mark_stale(self.shared.diagnostics.uris());
                         json!({ "id": id, "result": null })
                     }
-                    _ => {
-                        json!({ "id": id, "error": { "code": -32601, "message": format!("Method not found: {method}") } })
-                    }
+                    _ => reply(&id, &method),
                 };
                 let _ = self.send(response).await;
             }
@@ -358,7 +515,11 @@ impl LanguageServer {
                 }
                 SERVER_STATUS_METHOD => {
                     if let Some(quiescent) = message.params.get("quiescent").and_then(Value::as_bool) {
-                        self.shared.state.send_modify(|state| state.ready = quiescent);
+                        self.shared.phase.send_modify(|phase| {
+                            if let Phase::Running { ready, .. } = phase {
+                                *ready = quiescent;
+                            }
+                        });
                     }
                 }
                 REQUEST_RECEIVED_METHOD => {
@@ -369,26 +530,6 @@ impl LanguageServer {
                 _ => {}
             },
             (None, None) => {}
-        }
-    }
-
-    fn watch(&mut self, method: &str, params: Value) {
-        if method == RegisterCapability::METHOD {
-            let registrations = serde_json::from_value::<RegistrationParams>(params).map(|p| p.registrations);
-            for registration in registrations.unwrap_or_default() {
-                if registration.method == DidChangeWatchedFiles::METHOD
-                    && let Some(options) = registration.register_options
-                    && let Ok(options) = serde_json::from_value::<DidChangeWatchedFilesRegistrationOptions>(options)
-                {
-                    self.watched.register(registration.id, options.watchers);
-                }
-            }
-        } else if let Ok(params) = serde_json::from_value::<UnregistrationParams>(params) {
-            for unregistration in params.unregisterations {
-                if unregistration.method == DidChangeWatchedFiles::METHOD {
-                    self.watched.unregister(&unregistration.id);
-                }
-            }
         }
     }
 
@@ -404,23 +545,20 @@ impl LanguageServer {
         }
     }
 
-    async fn send(&mut self, mut message: Value) -> io::Result<()> {
-        message["jsonrpc"] = json!("2.0");
-        self.writer.send(message).await
+    async fn send(&mut self, message: Value) -> io::Result<()> {
+        self.connection.send(message).await
     }
 }
 
-fn notification<N: Notification>(params: &N::Params) -> Value {
-    json!({ "method": N::METHOD, "params": params })
+fn reply(id: &Value, method: &str) -> Value {
+    match method {
+        ShowMessageRequest::METHOD | WorkDoneProgressCreate::METHOD => json!({ "id": id, "result": null }),
+        _ => json!({ "id": id, "error": { "code": -32601, "message": format!("Method not found: {method}") } }),
+    }
 }
 
-fn resolve_command(root: &Path, command: &str) -> PathBuf {
-    let command = Path::new(command);
-    if command.is_absolute() || command.components().count() > 1 {
-        return command.to_path_buf();
-    }
-    let local = root.join("node_modules").join(".bin").join(command);
-    if local.exists() { local } else { command.to_path_buf() }
+fn notification<T: Notification>(params: &T::Params) -> Value {
+    json!({ "method": T::METHOD, "params": params })
 }
 
 #[derive(Deserialize)]
