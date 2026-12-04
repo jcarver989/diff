@@ -12,8 +12,9 @@ const ROUGE_CRATES: [&str; 7] = [
     "rouge-markdown",
 ];
 
-pub const CRATES: [(&str, &str); 16] = [
+pub const CRATES: [(&str, &str); 17] = [
     ("clankerdiff-fingerprint", "crates/util/fingerprint"),
+    ("clankerdiff-fswatch", "crates/util/fswatch"),
     ("clankerdiff-remote", "crates/util/remote"),
     ("clankerdiff-lspd", "crates/util/lspd"),
     ("clankerdiff-ui-core", "crates/ui/core"),

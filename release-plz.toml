@@ -16,6 +16,11 @@ release = true
 publish = true
 
 [[package]]
+name = "clankerdiff-fswatch"
+release = true
+publish = true
+
+[[package]]
 name = "clankerdiff-remote"
 release = true
 publish = true
