@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Remove the `file_watcher` module (`FileWatcher`, `NotifyFileWatcher`, `FakeFileWatcher`); use `clankerdiff_fswatch::TreeWatcher` directly. `WatchError::FileWatch` now wraps `TreeWatchError` (re-exported from this crate) instead of `FileWatchError`, so exhaustive matches must also handle `TreeWatchError::Stopped`.
+- Replace the `test-support` constructor `RepositoryWatcher::spawn_with_fake_watcher(repository, target, base)` with `RepositoryWatcher::spawn_with_watcher(repository, target, base, watcher)`, which takes any `TreeWatcher`, including one built from a channel with `TreeWatcher::from(receiver)`.
+
 ## [0.10.10](https://github.com/jcarver989/diff/compare/clankerdiff-watch-v0.10.9...clankerdiff-watch-v0.10.10) - 2026-12-03
 
 ### Fixed
