@@ -1,7 +1,7 @@
 [package]
 name = "clankerdiff-lspd"
 description = "A daemon that shares language servers across clients working in the same workspace"
-version.workspace = true
+version = "0.10.10"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -14,20 +14,20 @@ categories = ["development-tools"]
 all-features = true
 
 [features]
-daemon = ["dep:clap", "dep:globset", "dep:ignore", "dep:notify", "dep:tracing-subscriber"]
+daemon = ["dep:clankerdiff-fswatch", "dep:clap", "dep:globset", "dep:ignore", "dep:tracing-subscriber"]
 test-support = ["daemon", "dep:tempfile", "tokio/test-util"]
 
 [lints]
 workspace = true
 
 [dependencies]
+clankerdiff-fswatch = { workspace = true, optional = true }
 clap = { workspace = true, features = ["env"], optional = true }
 futures.workspace = true
 globset = { workspace = true, optional = true }
 ignore = { workspace = true, optional = true }
 lsp-types.workspace = true
 nix.workspace = true
-notify = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

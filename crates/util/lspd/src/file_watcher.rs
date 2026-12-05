@@ -1,167 +1,283 @@
-use crate::uri::path_to_uri;
+use crate::language_catalog::ServerSpec;
+use crate::uri::{path_to_uri, uri_to_path};
+use clankerdiff_fswatch::{Batch, Change, TreeWatchError, TreeWatcher};
+use futures::future::BoxFuture;
 use globset::{Glob, GlobSet, GlobSetBuilder};
-use lsp_types::{FileChangeType, FileEvent, FileSystemWatcher, GlobPattern, Uri, WatchKind};
-use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use ignore::WalkBuilder;
+use lsp_types::notification::{DidChangeWatchedFiles, Notification};
+use lsp_types::request::{RegisterCapability, Request};
+use lsp_types::{
+    DidChangeWatchedFilesRegistrationOptions, FileChangeType, FileEvent, FileSystemWatcher, GlobPattern, OneOf,
+    RegistrationParams, UnregistrationParams, Uri, WatchKind,
+};
+use serde_json::{Value, from_value};
+use std::collections::{BTreeSet, HashMap};
 use std::ffi::OsStr;
 use std::future::pending;
 use std::path::{Component, Path, PathBuf};
-use std::pin::Pin;
+use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::mpsc;
-use tokio::time::{Sleep, sleep};
+use tokio::sync::oneshot;
+use tokio::task::spawn_blocking;
 
 const DEBOUNCE: Duration = Duration::from_millis(200);
 
-pub(crate) struct WatchedFiles {
-    _watcher: Option<RecommendedWatcher>,
-    root: PathBuf,
-    pub(crate) events: mpsc::UnboundedReceiver<Event>,
-    pub(crate) debounce: Option<Pin<Box<Sleep>>>,
-    registrations: HashMap<String, Vec<FileSystemWatcher>>,
-    patterns: BTreeMap<String, WatchKind>,
-    globs: GlobSet,
-    kinds: Vec<WatchKind>,
-    changes: BTreeMap<Uri, FileChangeType>,
-    discovered: BTreeSet<Uri>,
+type Startup = BoxFuture<'static, Result<TreeWatcher, TreeWatchError>>;
+
+#[derive(Clone)]
+pub(crate) struct WatchFactory(pub(crate) Arc<dyn Fn(Vec<WalkBuilder>, Duration) -> Startup + Send + Sync>);
+
+impl Default for WatchFactory {
+    fn default() -> Self {
+        Self(Arc::new(|walks, debounce| Box::pin(TreeWatcher::start(walks, debounce))))
+    }
 }
 
+pub(crate) enum WatchEvent {
+    Installed,
+    Batch(Batch),
+}
+
+enum WatchState {
+    Starting(Startup),
+    Running(TreeWatcher),
+    Failed(Arc<TreeWatchError>),
+}
+
+pub(crate) struct WatchedFiles {
+    root: PathBuf,
+    server: &'static ServerSpec,
+    registrations: HashMap<String, Vec<FileSystemWatcher>>,
+    globs: GlobSet,
+    kinds: Vec<WatchKind>,
+    prefixes: Vec<PathBuf>,
+    watcher: WatchState,
+}
+
+#[derive(Default)]
 pub(crate) struct WatchBatch {
     pub(crate) changes: Vec<FileEvent>,
-    pub(crate) discovered: Vec<Uri>,
+    pub(crate) stale: Vec<Uri>,
+}
+
+pub(crate) async fn discover(root: PathBuf, server: &'static ServerSpec) -> Vec<Uri> {
+    spawn_blocking(move || {
+        tree(&root)
+            .build()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()) && server.serves(entry.path()))
+            .filter_map(|entry| path_to_uri(entry.path()).ok())
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
 }
 
 impl WatchedFiles {
-    pub(crate) fn new(root: &Path) -> Self {
-        let (tx, events) = mpsc::unbounded_channel();
-        let watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
-            if let Ok(event) = event
-                && !event.kind.is_access()
-            {
-                let _ = tx.send(event);
-            }
-        })
-        .and_then(|mut watcher| watcher.watch(root, RecursiveMode::Recursive).map(|()| watcher))
-        .inspect_err(|err| tracing::error!("Failed to start file watcher: {err}"))
-        .ok();
-        Self {
-            _watcher: watcher,
-            root: root.to_path_buf(),
-            events,
-            debounce: None,
+    pub(crate) fn new(
+        root: &Path,
+        server: &'static ServerSpec,
+        factory: &WatchFactory,
+    ) -> (Self, oneshot::Receiver<()>) {
+        let startup = (factory.0)(vec![tree(root)], DEBOUNCE);
+        let (ready, installed) = oneshot::channel();
+        let watcher = WatchState::Starting(Box::pin(async move {
+            let result = startup.await;
+            let _ = ready.send(());
+            result
+        }));
+        let files = Self {
+            root: root.to_owned(),
+            server,
             registrations: HashMap::new(),
-            patterns: BTreeMap::new(),
             globs: GlobSet::empty(),
             kinds: Vec::new(),
-            changes: BTreeMap::new(),
-            discovered: BTreeSet::new(),
+            prefixes: Vec::new(),
+            watcher,
+        };
+        (files, installed)
+    }
+
+    pub(crate) const fn starting(&self) -> bool {
+        matches!(self.watcher, WatchState::Starting(_))
+    }
+
+    fn watcher(&mut self) -> Result<&mut TreeWatcher, Arc<TreeWatchError>> {
+        match &mut self.watcher {
+            WatchState::Running(watcher) => Ok(watcher),
+            WatchState::Failed(error) => Err(Arc::clone(error)),
+            WatchState::Starting(_) => unreachable!(),
         }
     }
 
-    pub(crate) fn register(&mut self, id: String, watchers: Vec<FileSystemWatcher>) {
-        self.registrations.insert(id, watchers);
-        self.rebuild();
-    }
-
-    pub(crate) fn unregister(&mut self, id: &str) {
-        if self.registrations.remove(id).is_some() {
-            self.rebuild();
+    pub(crate) async fn recv(&mut self) -> WatchEvent {
+        match &mut self.watcher {
+            WatchState::Starting(startup) => {
+                self.watcher = match startup.await {
+                    Ok(watcher) => WatchState::Running(watcher),
+                    Err(err) => {
+                        tracing::error!(%err, "Failed to start file watcher");
+                        WatchState::Failed(Arc::new(err))
+                    }
+                };
+                WatchEvent::Installed
+            }
+            WatchState::Running(watcher) => {
+                if let Some(batch) = watcher.recv().await {
+                    WatchEvent::Batch(batch)
+                } else {
+                    self.watcher = WatchState::Failed(Arc::new(TreeWatchError::Stopped));
+                    WatchEvent::Batch(Batch::Rescan)
+                }
+            }
+            WatchState::Failed(_) => pending().await,
         }
     }
 
-    pub(crate) fn accumulate(&mut self, event: &Event) {
-        for path in &event.paths {
-            let relative = path.strip_prefix(&self.root).ok();
-            let matches = self.globs.matches(relative.unwrap_or(path));
-            let matches = if matches.is_empty() { self.globs.matches(path) } else { matches };
-            if matches.is_empty() {
-                if relative.is_some_and(|relative| tracks_implicitly(event.kind, relative, path))
-                    && change_type(event.kind, WatchKind::all()).is_some()
-                    && let Ok(uri) = path_to_uri(path)
+    pub(crate) fn has_registrations(&self) -> bool {
+        !self.globs.is_empty()
+    }
+
+    pub(crate) async fn classify(&mut self, batch: Batch) -> WatchBatch {
+        let changes = match batch {
+            Batch::Changes(changes) => changes,
+            Batch::Rescan => {
+                return WatchBatch { stale: discover(self.root.clone(), self.server).await, ..Default::default() };
+            }
+        };
+        let mut batch = WatchBatch::default();
+        for (path, change) in changes {
+            let kinds = self.kinds(&path);
+            if kinds.is_empty() {
+                if !self.ignores(&path)
+                    && (change == Change::Removed || !path.is_dir())
+                    && let Ok(uri) = path_to_uri(&path)
                 {
-                    self.discovered.insert(uri);
+                    batch.stale.push(uri);
                 }
                 continue;
             }
-            let kinds = matches.iter().fold(WatchKind::empty(), |kinds, &index| kinds | self.kinds[index]);
-            if let Some(change) = change_type(event.kind, kinds)
-                && let Ok(uri) = path_to_uri(path)
-            {
-                self.changes.insert(uri, change);
+            let typ = match change {
+                Change::Created if kinds.contains(WatchKind::Create) => FileChangeType::CREATED,
+                Change::Modified if kinds.contains(WatchKind::Change) => FileChangeType::CHANGED,
+                Change::Removed if kinds.contains(WatchKind::Delete) => FileChangeType::DELETED,
+                _ => continue,
+            };
+            if let Ok(uri) = path_to_uri(&path) {
+                batch.changes.push(FileEvent { uri, typ });
             }
         }
-        if !self.changes.is_empty() || !self.discovered.is_empty() {
-            self.debounce = Some(Box::pin(sleep(DEBOUNCE)));
+        batch
+    }
+
+    pub(crate) async fn apply(&mut self, method: &str, params: Value) -> Result<(), Arc<TreeWatchError>> {
+        let mut registrations = self.registrations.clone();
+        if method == RegisterCapability::METHOD {
+            for registration in from_value::<RegistrationParams>(params).map_or_default(|p| p.registrations) {
+                if registration.method == DidChangeWatchedFiles::METHOD
+                    && let Some(options) = registration.register_options
+                    && let Ok(options) = from_value::<DidChangeWatchedFilesRegistrationOptions>(options)
+                {
+                    registrations.insert(registration.id, options.watchers);
+                }
+            }
+        } else if let Ok(params) = from_value::<UnregistrationParams>(params) {
+            for unregistration in params.unregisterations {
+                if unregistration.method == DidChangeWatchedFiles::METHOD {
+                    registrations.remove(&unregistration.id);
+                }
+            }
         }
+        if registrations == self.registrations {
+            return Ok(());
+        }
+        let (mut globs, mut kinds, mut prefixes) = (GlobSetBuilder::new(), Vec::new(), BTreeSet::new());
+        for watcher in registrations.values().flatten() {
+            let pattern = match &watcher.glob_pattern {
+                GlobPattern::String(pattern) => pattern.clone(),
+                GlobPattern::Relative(relative) => {
+                    let base = match &relative.base_uri {
+                        OneOf::Left(folder) => &folder.uri,
+                        OneOf::Right(uri) => uri,
+                    };
+                    uri_to_path(base).join(&relative.pattern).to_string_lossy().into_owned()
+                }
+            };
+            match Glob::new(&pattern) {
+                Ok(glob) => {
+                    globs.add(glob);
+                    kinds.push(watcher.kind.unwrap_or(WatchKind::all()));
+                }
+                Err(err) => {
+                    tracing::warn!(%pattern, %err, "Invalid watch glob");
+                    continue;
+                }
+            }
+            let literal: PathBuf = Path::new(&pattern)
+                .components()
+                .take_while(|part| !part.as_os_str().to_string_lossy().contains(['*', '?', '[', '{', '\\']))
+                .collect();
+            let prefix = self.root.join(literal);
+            if prefix != self.root && prefix.starts_with(&self.root) {
+                prefixes.insert(prefix);
+            }
+        }
+        let globs = globs.build().unwrap_or_else(|err| {
+            tracing::error!(%err, "Failed to build glob set");
+            GlobSet::empty()
+        });
+        let prefixes = Vec::from_iter(prefixes);
+        if prefixes != self.prefixes {
+            let walks = walks(&self.root, &prefixes);
+            self.watcher()?.set_walks(walks).await?;
+        } else if !globs.is_empty() {
+            self.watcher()?;
+        }
+        self.registrations = registrations;
+        self.globs = globs;
+        self.kinds = kinds;
+        self.prefixes = prefixes;
+        Ok(())
     }
 
     pub(crate) fn ignores(&self, path: &Path) -> bool {
-        path.strip_prefix(&self.root).is_ok_and(inside_ignored_directory)
+        path.strip_prefix(&self.root).is_ok_and(|relative| {
+            relative
+                .components()
+                .any(|component| matches!(component, Component::Normal(name) if is_ignored_directory_name(name)))
+        })
     }
 
-    pub(crate) fn take(&mut self) -> WatchBatch {
-        self.debounce = None;
-        let changes = std::mem::take(&mut self.changes).into_iter().map(|(uri, typ)| FileEvent { uri, typ }).collect();
-        WatchBatch { changes, discovered: std::mem::take(&mut self.discovered).into_iter().collect() }
-    }
-
-    fn rebuild(&mut self) {
-        let mut patterns = BTreeMap::new();
-        for watcher in self.registrations.values().flatten() {
-            let pattern = match &watcher.glob_pattern {
-                GlobPattern::String(pattern) => pattern,
-                GlobPattern::Relative(relative) => &relative.pattern,
-            };
-            *patterns.entry(pattern.clone()).or_insert(WatchKind::empty()) |= watcher.kind.unwrap_or(WatchKind::all());
-        }
-        if patterns == self.patterns {
-            return;
-        }
-        let mut builder = GlobSetBuilder::new();
-        self.kinds.clear();
-        for (pattern, &kind) in &patterns {
-            match Glob::new(pattern) {
-                Ok(glob) => {
-                    builder.add(glob);
-                    self.kinds.push(kind);
-                }
-                Err(err) => tracing::warn!("Invalid glob pattern '{pattern}': {err}"),
-            }
-        }
-        self.globs = builder.build().unwrap_or_else(|err| {
-            tracing::error!("Failed to build glob set: {err}");
-            GlobSet::empty()
-        });
-        self.patterns = patterns;
+    fn kinds(&self, path: &Path) -> WatchKind {
+        let relative = path.strip_prefix(&self.root).ok();
+        self.globs
+            .matches(path)
+            .into_iter()
+            .chain(relative.into_iter().flat_map(|relative| self.globs.matches(relative)))
+            .fold(WatchKind::empty(), |kinds, index| kinds | self.kinds[index])
     }
 }
 
-pub(crate) async fn elapsed(debounce: &mut Option<Pin<Box<Sleep>>>) {
-    match debounce {
-        Some(timer) => timer.as_mut().await,
-        None => pending().await,
-    }
+fn tree(root: &Path) -> WalkBuilder {
+    let mut walk = WalkBuilder::new(root);
+    walk.hidden(false)
+        .ignore(false)
+        .filter_entry(|entry| entry.depth() == 0 || !is_ignored_directory_name(entry.file_name()));
+    walk
 }
 
-pub(crate) fn is_ignored_directory_name(name: &OsStr) -> bool {
+fn walks(root: &Path, prefixes: &[PathBuf]) -> Vec<WalkBuilder> {
+    if prefixes.is_empty() {
+        return vec![tree(root)];
+    }
+    let prefixes = prefixes.to_vec();
+    let mut explicit = WalkBuilder::new(root);
+    explicit.standard_filters(false).filter_entry(move |entry| {
+        prefixes.iter().any(|prefix| entry.path().starts_with(prefix) || prefix.starts_with(entry.path()))
+    });
+    vec![tree(root), explicit]
+}
+
+fn is_ignored_directory_name(name: &OsStr) -> bool {
     matches!(name.to_string_lossy().as_ref(), ".git" | "node_modules" | ".next" | "dist" | "build" | "target")
-}
-
-fn change_type(kind: EventKind, watched: WatchKind) -> Option<FileChangeType> {
-    match kind {
-        EventKind::Create(_) if watched.contains(WatchKind::Create) => Some(FileChangeType::CREATED),
-        EventKind::Modify(_) if watched.contains(WatchKind::Change) => Some(FileChangeType::CHANGED),
-        EventKind::Remove(_) if watched.contains(WatchKind::Delete) => Some(FileChangeType::DELETED),
-        _ => None,
-    }
-}
-
-fn tracks_implicitly(kind: EventKind, relative: &Path, absolute: &Path) -> bool {
-    !inside_ignored_directory(relative) && (matches!(kind, EventKind::Remove(_)) || !absolute.is_dir())
-}
-
-fn inside_ignored_directory(relative: &Path) -> bool {
-    relative
-        .components()
-        .any(|component| matches!(component, Component::Normal(name) if is_ignored_directory_name(name)))
 }

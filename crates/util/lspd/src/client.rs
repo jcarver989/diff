@@ -1,6 +1,7 @@
 use crate::pending_requests::PendingRequests;
 use crate::protocol::{
-    CallError, DaemonCall, DaemonRequest, DaemonResponse, JsonFrames, LSP_CONTENT_MODIFIED, LspErrorResponse,
+    CallError, DEFAULT_REQUEST_TIMEOUT_SECS, DaemonCall, DaemonRequest, DaemonResponse, JsonFrames,
+    LSP_CONTENT_MODIFIED, LspErrorResponse, REQUEST_TIMEOUT_ENV,
 };
 use crate::workspace_key::WorkspaceKey;
 use futures::{SinkExt, StreamExt};
@@ -13,6 +14,7 @@ use lsp_types::{
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use std::env;
 use std::future::pending;
 use std::io::{self, ErrorKind};
 use std::path::Path;
@@ -24,9 +26,11 @@ use tokio::net::UnixStream;
 use tokio::process::Command;
 use tokio::select;
 use tokio::sync::{mpsc, oneshot, watch};
+use tokio::time::timeout;
 use tokio_util::codec::{FramedRead, FramedWrite};
 
 const MESSAGE_CAPACITY: usize = 64;
+const INITIALIZE_REPLY_GRACE: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Error)]
 pub enum ClientError {
@@ -307,7 +311,16 @@ async fn open(workspace: &WorkspaceKey) -> ClientResult<Link> {
     let initialize =
         DaemonRequest::Initialize { root: workspace.root().to_path_buf(), server: workspace.server().name.to_owned() };
     link.writer.send(initialize).await?;
-    match link.reader.next().await.transpose()? {
+    let seconds = env::var(REQUEST_TIMEOUT_ENV)
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|seconds| *seconds > 0)
+        .unwrap_or(DEFAULT_REQUEST_TIMEOUT_SECS);
+    let wait = Duration::from_secs(seconds).saturating_add(INITIALIZE_REPLY_GRACE);
+    let reply = timeout(wait, link.reader.next()).await.map_err(|_| {
+        ClientError::InitializationFailed(format!("the daemon did not reply to Initialize within {}s", wait.as_secs()))
+    })?;
+    match reply.transpose()? {
         Some(DaemonResponse::Initialized(result)) => result.map_err(ClientError::InitializationFailed)?,
         Some(DaemonResponse::Reply { .. }) => {
             return Err(ClientError::ProtocolError("Unexpected response to Initialize".into()));
@@ -318,7 +331,7 @@ async fn open(workspace: &WorkspaceKey) -> ClientResult<Link> {
 }
 
 async fn spawn_daemon(socket_path: &Path) -> ClientResult<()> {
-    let binary = std::env::current_exe().map_err(ClientError::SpawnFailed)?;
+    let binary = env::current_exe().map_err(ClientError::SpawnFailed)?;
     let log_file = socket_path.with_extension("log");
 
     let mut cmd = Command::new(&binary);

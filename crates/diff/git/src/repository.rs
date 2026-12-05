@@ -2,9 +2,8 @@
 
 use crate::{GitError, command, command::CatFileBatch, path};
 use clankerdiff_core::{
-    CommitId, CommitStack, CommitSummary, DiffDocument, DiffScope, DiffSide, FileDiff, FileStatus, Fingerprint,
-    LineStat, RepoPath, RepositoryAction, ReviewTarget, SourceDocument, SourceResult, SourceUnavailable, UntrackedFile,
-    parse_porcelain_v1_z,
+    DiffDocument, DiffScope, DiffSide, FileDiff, FileStatus, Fingerprint, RepoPath, RepositoryAction, ReviewTarget,
+    SourceDocument, SourceResult, SourceUnavailable, UntrackedFile, parse_porcelain_v1_z,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -20,14 +19,6 @@ const STATUS_ARGS: [&str; 5] = ["--no-optional-locks", "status", "--porcelain=v1
 pub use clankerdiff_core::MAX_SOURCE_FILE_BYTES;
 pub const MAX_SOURCE_ARCHIVE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_UNTRACKED_SNAPSHOT_BYTES: u64 = MAX_SOURCE_ARCHIVE_BYTES;
-const BASE_REFS: [&str; 5] = [
-    "refs/remotes/origin/HEAD",
-    "refs/remotes/origin/main",
-    "refs/remotes/origin/master",
-    "refs/heads/main",
-    "refs/heads/master",
-];
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Source {
     Empty,
@@ -126,8 +117,7 @@ impl GitRepository {
     }
 
     pub async fn snapshot(&self, target: impl Into<ReviewTarget>) -> Result<DiffDocument, GitError> {
-        let document = self.load_snapshot_input(&target.into()).await?.document;
-        self.with_commits(document).await
+        Ok(self.load_snapshot_input(&target.into()).await?.document)
     }
 
     pub async fn snapshot_with_sources(&self, target: impl Into<ReviewTarget>) -> Result<DiffDocument, GitError> {
@@ -177,52 +167,10 @@ impl GitRepository {
                     .zip(captured.sides)
                     .map(|(file, [old, new])| file.with_sources(old, new))
                     .collect();
-                return self.with_commits(document).await;
+                return Ok(document);
             }
         }
         Err(GitError::UnstableSnapshot)
-    }
-
-    pub async fn commit_stack(&self) -> Result<Option<CommitStack>, GitError> {
-        let Some(base_ref) = self.base_ref().await? else {
-            return Ok(None);
-        };
-        let range = format!("{base_ref}..HEAD");
-        let log = command::run(
-            &self.root,
-            "list branch commits",
-            [
-                "log",
-                "--reverse",
-                "--first-parent",
-                "--numstat",
-                "--format=%x1e%H%x1f%ct%x1f%s%x1f%b%x1d",
-                "--max-count=200",
-                &range,
-                "--",
-            ],
-        )
-        .await;
-        match log {
-            Ok(log) => Ok(Some(CommitStack { base_ref, commits: parse_commit_log(&log.stdout)? })),
-            Err(GitError::CommandFailed { .. }) => Ok(None),
-            Err(error) => Err(error),
-        }
-    }
-
-    async fn base_ref(&self) -> Result<Option<String>, GitError> {
-        let format = "--format=%(refname)%09%(if)%(symref)%(then)%(symref:short)%(else)%(refname:short)%(end)";
-        let output =
-            command::run(&self.root, "resolve base branch", ["for-each-ref", format].into_iter().chain(BASE_REFS))
-                .await?;
-        let output = String::from_utf8_lossy(&output.stdout);
-        let found = output.lines().filter_map(|line| line.split_once('\t')).collect::<HashMap<_, _>>();
-        Ok(BASE_REFS.iter().find_map(|candidate| found.get(candidate)).map(|name| (*name).to_owned()))
-    }
-
-    async fn with_commits(&self, mut document: DiffDocument) -> Result<DiffDocument, GitError> {
-        document.commits = self.commit_stack().await?.map(Arc::new);
-        Ok(document)
     }
 
     async fn sources(&self, target: &ReviewTarget) -> Result<[Source; 2], GitError> {
@@ -755,34 +703,6 @@ fn has_side(file: &FileDiff, side: DiffSide) -> bool {
         DiffSide::Old => !matches!(file.status, FileStatus::Added | FileStatus::Untracked),
         DiffSide::New => file.status != FileStatus::Deleted,
     }
-}
-
-fn parse_commit_log(output: &[u8]) -> Result<Vec<CommitSummary>, GitError> {
-    output
-        .split(|byte| *byte == 0x1e)
-        .filter(|record| !record.is_empty())
-        .map(|record| {
-            let record = String::from_utf8_lossy(record);
-            let (message, numstat) = record.split_once('\u{1d}').unwrap_or((&record, ""));
-            let mut fields = message.splitn(4, '\u{1f}');
-            let id = fields.next().unwrap_or_default();
-            let committed_at = fields.next().and_then(|time| time.parse().ok());
-            let subject = fields.next().unwrap_or_default().to_owned();
-            let body = fields.next().unwrap_or_default().trim().to_owned();
-            let stat = numstat.lines().filter_map(parse_numstat).fold(LineStat::default(), |stat, (added, deleted)| {
-                LineStat { added: stat.added + added, deleted: stat.deleted + deleted, files: stat.files + 1 }
-            });
-            Ok(CommitSummary { id: CommitId::new(id)?, subject, body, stat: Some(stat), committed_at })
-        })
-        .collect()
-}
-
-fn parse_numstat(line: &str) -> Option<(usize, usize)> {
-    let mut fields = line.split('\t');
-    let added = fields.next()?;
-    let deleted = fields.next()?;
-    fields.next()?;
-    Some((added.parse().unwrap_or(0), deleted.parse().unwrap_or(0)))
 }
 
 fn resolve_blob(

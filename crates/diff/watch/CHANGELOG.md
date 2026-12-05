@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.11](https://github.com/jcarver989/diff/compare/clankerdiff-watch-v0.10.10...clankerdiff-watch-v0.10.11) - 2026-12-05
+
+### Other
+
+- Share filesystem watching and make LSP startup resilient ([#174](https://github.com/jcarver989/diff/pull/174))
+
+### Breaking changes
+
+- Remove the `file_watcher` module (`FileWatcher`, `NotifyFileWatcher`, `FakeFileWatcher`); use `clankerdiff_fswatch::TreeWatcher` directly. `WatchError::FileWatch` now wraps `TreeWatchError` (re-exported from this crate) instead of `FileWatchError`, so exhaustive matches must also handle `TreeWatchError::Stopped`.
+- Replace the `test-support` constructor `RepositoryWatcher::spawn_with_fake_watcher(repository, target, base)` with `RepositoryWatcher::spawn_with_watcher(repository, target, base, watcher)`, which takes any `TreeWatcher`, including one built from a channel with `TreeWatcher::from(receiver)`.
+
+## [0.10.10](https://github.com/jcarver989/diff/compare/clankerdiff-watch-v0.10.9...clankerdiff-watch-v0.10.10) - 2026-12-03
+
+### Fixed
+
+- *(watch)* keep serving requests after file notifications stop
+- *(watch)* preserve file watches across directory churn
+
+## [0.10.9](https://github.com/jcarver989/diff/compare/clankerdiff-watch-v0.10.8...clankerdiff-watch-v0.10.9) - 2026-12-01
+
+### Added
+
+- *(watch)* publish base changes across review targets
+
+### Other
+
+- *(release)* version crates independently
+
+## [0.10.7](https://github.com/jcarver989/diff/compare/clankerdiff-watch-v0.10.6...clankerdiff-watch-v0.10.7) - 2026-11-30
+
+### Fixed
+
+- *(watch)* anchor commit stacks on the session's split point ([#168](https://github.com/jcarver989/diff/pull/168))
+
 ## [0.8.1](https://github.com/jcarver989/diff/compare/clankerdiff-watch-v0.8.0...clankerdiff-watch-v0.8.1) - 2026-10-31
 
 ### Added

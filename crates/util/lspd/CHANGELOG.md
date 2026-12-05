@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.10](https://github.com/jcarver989/diff/compare/clankerdiff-lspd-v0.10.9...clankerdiff-lspd-v0.10.10) - 2026-12-05
+
+### Other
+
+- Share filesystem watching and make LSP startup resilient ([#174](https://github.com/jcarver989/diff/pull/174))
+
+### Breaking changes
+
+- `DaemonError::LspStartFailed(String)` replaces `LspSpawnFailed(String)` and `LspInitializeFailed`. Match the new variant for candidate startup failures; `LspInitializeTimedOut` remains distinct.
+
+## [0.10.9](https://github.com/jcarver989/diff/compare/clankerdiff-lspd-v0.10.8...clankerdiff-lspd-v0.10.9) - 2026-12-01
+
+### Other
+
+- *(release)* version crates independently
+
+## [0.10.7](https://github.com/jcarver989/diff/compare/clankerdiff-lspd-v0.10.6...clankerdiff-lspd-v0.10.7) - 2026-11-30
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [0.10.1](https://github.com/jcarver989/diff/compare/clankerdiff-lspd-v0.10.0...clankerdiff-lspd-v0.10.1) - 2026-11-17
 
 ### Other

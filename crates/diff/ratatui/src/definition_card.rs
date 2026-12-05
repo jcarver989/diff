@@ -246,7 +246,8 @@ impl DiffReviewState {
     }
 
     fn doc_lines(&mut self, docs: &str, width: u16) -> Arc<[Line<'static>]> {
-        let document = MarkdownDocument::parse_with(docs, MarkdownOptions { intra_doc_links: true });
+        let document =
+            MarkdownDocument::parse_with(docs, MarkdownOptions { intra_doc_links: true, ..MarkdownOptions::default() });
         let options = MarkdownLayoutOptions { width, heading_markers: false, ..MarkdownLayoutOptions::default() };
         MarkdownRenderer::new().render_lines(&document, options, &self.theme)
     }

@@ -3,7 +3,6 @@ members = ["crates/util/*", "crates/ui/*", "crates/diff/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.10.6"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -20,18 +19,19 @@ inherits = "release"
 lto = "thin"
 
 [workspace.dependencies]
-clankerdiff-fingerprint = { version = "0.10.6", path = "crates/util/fingerprint" }
-clankerdiff-lspd = { version = "0.10.6", path = "crates/util/lspd" }
-clankerdiff-ui-core = { version = "0.10.6", path = "crates/ui/core" }
-clankerdiff-core = { version = "0.10.6", path = "crates/diff/core" }
-clankerdiff-protocol = { version = "0.10.6", path = "crates/diff/protocol" }
-clankerdiff-client = { version = "0.10.6", path = "crates/diff/client", default-features = false }
-clankerdiff-git = { version = "0.10.6", path = "crates/diff/git" }
-clankerdiff-watch = { version = "0.10.6", path = "crates/diff/watch" }
-clankerdiff-server = { version = "0.10.6", path = "crates/diff/server" }
-clankerdiff-markdown = { version = "0.10.6", path = "crates/diff/markdown" }
-clankerdiff-symbols = { version = "0.10.6", path = "crates/diff/symbols" }
-clankerdiff-ratatui = { version = "0.10.6", path = "crates/diff/ratatui" }
+clankerdiff-fingerprint = { version = "0.10.9", path = "crates/util/fingerprint" }
+clankerdiff-fswatch = { version = "0.10.9", path = "crates/util/fswatch" }
+clankerdiff-lspd = { version = "0.10.10", path = "crates/util/lspd" }
+clankerdiff-ui-core = { version = "0.10.10", path = "crates/ui/core" }
+clankerdiff-core = { version = "0.10.10", path = "crates/diff/core" }
+clankerdiff-protocol = { version = "0.10.10", path = "crates/diff/protocol" }
+clankerdiff-client = { version = "0.10.10", path = "crates/diff/client", default-features = false }
+clankerdiff-git = { version = "0.10.10", path = "crates/diff/git" }
+clankerdiff-watch = { version = "0.10.11", path = "crates/diff/watch" }
+clankerdiff-server = { version = "0.10.11", path = "crates/diff/server" }
+clankerdiff-markdown = { version = "0.10.10", path = "crates/diff/markdown" }
+clankerdiff-symbols = { version = "0.10.10", path = "crates/diff/symbols" }
+clankerdiff-ratatui = { version = "0.10.10", path = "crates/diff/ratatui" }
 
 async-channel = "2.5.0"
 arborium-theme = "=2.18.2"
@@ -47,8 +47,8 @@ ignore = "0.4.25"
 imbl = "7.0.1"
 log = "0.4.34"
 lsp-types = "0.97.0"
-nix = { version = "0.31.1", default-features = false, features = ["process", "signal", "user"] }
-notify = "8.2.0"
+nix = { version = "0.32.0", default-features = false, features = ["process", "signal", "user"] }
+notify = "9.0.0"
 rand = "0.10.2"
 crossterm = "0.29.0"
 criterion = "0.8.2"
@@ -71,13 +71,13 @@ shlex = "2.0.1"
 tempfile = "3.21.0"
 wasm-bindgen = "0.2.120"
 web-sys = "0.3.97"
-rouge = "0.7.0"
-rouge-core = "0.7.0"
-rouge-reactive = "0.7.0"
-rouge-widgets = "0.7.0"
-rouge-theme = "0.7.0"
-rouge-syntax = "0.7.0"
-rouge-markdown = "0.7.0"
+rouge = "0.11.2"
+rouge-core = "0.14.0"
+rouge-reactive = "0.10.2"
+rouge-widgets = "0.12.0"
+rouge-theme = "0.10.3"
+rouge-syntax = "0.9.5"
+rouge-markdown = "0.11.3"
 
 [workspace.dependencies.clankerdiff-rouge]
 path = "crates/diff/rouge"

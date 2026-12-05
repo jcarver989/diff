@@ -5,6 +5,7 @@ use tokio::sync::watch;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TestPoint {
+    DaemonInitialize,
     ReadyWait,
     RequestReceived(String),
     DocumentOpen(Uri),

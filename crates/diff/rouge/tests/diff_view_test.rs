@@ -62,7 +62,7 @@ fn markdown_preview_toggles_from_full_file_source_and_back() -> TestResult {
     review.assert_visible("markdown-preview-0");
     review.ui.click_text("the guide")?;
     assert!(review.outputs().contains(&ReviewOutput::OpenLink("https://example.com/guide".to_owned())));
-    review.click("show-source-0")?;
+    review.click("sticky-show-source-0")?;
     review.assert_hidden("markdown-preview-0");
     review.assert_selected_line("README.md", 3)?;
 
@@ -85,7 +85,7 @@ fn same_count_replacement_retargets_mounted_rows_and_sidebar() -> TestResult {
     assert_eq!(first_code(&review.handle)?, row);
     review.ui.click(point);
     review.assert_selected_line("src/new.rs", 1)?;
-    review.ui.hover_on(&format!("add-comment-{row}-New"))?;
+    review.ui.hover_on(&format!("add-comment-gutter-{row}-New"))?;
     review.ui.advance(0.0);
     review.click(&format!("add-comment-{row}-New"))?;
     review.ui.type_text("after refresh");

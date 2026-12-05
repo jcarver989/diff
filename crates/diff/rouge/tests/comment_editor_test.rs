@@ -11,7 +11,7 @@ fn inline_editor_grows_and_publishes_edit_delete_and_export() -> TestResult {
     let mut review = ReviewHarness::new(common::document());
     let row = review.handle.selection().get().row.ok_or_else(|| io::Error::other("no selected row"))?;
     let side = review.handle.selection().get().side;
-    review.ui.hover_on(&format!("add-comment-{row}-{side:?}"))?;
+    review.ui.hover_on(&format!("add-comment-gutter-{row}-{side:?}"))?;
     review.ui.advance(0.0);
     review.click(&format!("add-comment-{row}-{side:?}"))?;
     let short = review.ui.bounds_of("comment-composer").ok_or_else(|| io::Error::other("no inline editor"))?;

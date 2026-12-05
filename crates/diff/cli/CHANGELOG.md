@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.11](https://github.com/jcarver989/diff/compare/clankerdiff-cli-v0.10.10...clankerdiff-cli-v0.10.11) - 2026-12-05
+
+### Other
+
+- update Cargo.lock dependencies
+
+## [0.10.10](https://github.com/jcarver989/diff/compare/clankerdiff-cli-v0.10.9...clankerdiff-cli-v0.10.10) - 2026-12-03
+
+### Other
+
+- updated the following local packages: clankerdiff-server
+
+## [0.10.9](https://github.com/jcarver989/diff/compare/clankerdiff-cli-v0.10.8...clankerdiff-cli-v0.10.9) - 2026-12-01
+
+### Added
+
+- *(cli)* accept an initial review base on startup
+
+### Other
+
+- *(release)* version crates independently
+
+## [0.10.8](https://github.com/jcarver989/diff/compare/clankerdiff-cli-v0.10.7...clankerdiff-cli-v0.10.8) - 2026-12-01
+
+### Other
+
+- update Cargo.lock dependencies
+
+## [0.10.7](https://github.com/jcarver989/diff/compare/clankerdiff-cli-v0.10.6...clankerdiff-cli-v0.10.7) - 2026-11-30
+
+### Other
+
+- update Cargo.lock dependencies
+
 ## [0.10.6](https://github.com/jcarver989/diff/compare/clankerdiff-cli-v0.10.5...clankerdiff-cli-v0.10.6) - 2026-11-28
 
 ### Other

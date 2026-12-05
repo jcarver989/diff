@@ -221,7 +221,7 @@ fn sticky(
         Some(view! {
             <div test_id="sticky-file-header" absolute top=0.0 left=0.0 right=0.0
                  scroll_linked=(list.scroll_state(), link)>
-                {header(&handle, file)}
+                {header(&handle, file, "sticky-")}
             </div>
         })
     })
@@ -232,7 +232,7 @@ fn row(handle: &ReviewHandle, index: usize, flow: Flow, hover: Hover, anchor: Si
         return div().into_any();
     };
     match row.kind {
-        RowKind::FileHeader => header(handle, row.file_index).into_any(),
+        RowKind::FileHeader => header(handle, row.file_index, "").into_any(),
         RowKind::Meta => meta(index, &row).into_any(),
         RowKind::ExpandGap => gap(handle, index).into_any(),
         RowKind::MarkdownPreview => markdown_preview(handle, row.file_index).into_any(),
@@ -672,8 +672,10 @@ fn paint_line(
         }
         if column.anchor.is_some() {
             let button = annotation::ADD_COMMENT_SIZE;
-            painter
-                .region(format!("add-comment-{index}-{side:?}"), Rect::new(left + ACCENT_WIDTH, 0.0, button, button));
+            painter.region(
+                format!("add-comment-gutter-{index}-{side:?}"),
+                Rect::new(left + ACCENT_WIDTH, 0.0, button, button),
+            );
         }
         if let Some(line) = cell.line_number() {
             painter.run(
@@ -767,7 +769,7 @@ struct HeaderInfo {
     after_header: bool,
 }
 
-fn header(handle: &ReviewHandle, index: usize) -> Div {
+fn header(handle: &ReviewHandle, index: usize, id_prefix: &str) -> Div {
     let Some(info) = header_info(handle, index) else {
         return div();
     };
@@ -779,11 +781,12 @@ fn header(handle: &ReviewHandle, index: usize) -> Div {
     let count = collapsed_comments(&handle, index);
     let (status, presentation) = (info.status, info.presentation);
     let collapsed = presentation == FilePresentation::Collapsed;
+    let test_id = |name: &str| format!("{id_prefix}{name}-{index}");
     let (icon, label) =
         if collapsed { (IconName::ChevronRight, "Expand file") } else { (IconName::ChevronDown, "Collapse file") };
     let toggle = info.source_label.is_none().then(|| {
         view! {
-            <icon_button test_id={format!("collapse-file-{index}")} icon label
+            <icon_button test_id={test_id("collapse-file")} icon label
                          on_click={move || {
                              handle.handle_command(C::ToggleFileCollapsed(Some(index)));
                          }}/>
@@ -818,10 +821,10 @@ fn header(handle: &ReviewHandle, index: usize) -> Div {
         None => stat_columns(info.stat, palette, comments),
     };
     let preview = info.previewable.then(|| {
-        preview_toggle(&handle, index, info.source_label.is_some(), presentation == FilePresentation::Markdown)
+        preview_toggle(&handle, index, info.source_label.is_some(), presentation == FilePresentation::Markdown, test_id)
     });
     view! {
-        <div test_id={format!("diff-file-header-{index}")} h=HEADER_HEIGHT w_full flex row items_center
+        <div test_id={test_id("diff-file-header")} h=HEADER_HEIGHT w_full flex row items_center
              border_t=px(if info.after_header { 0.0 } else { HAIRLINE }) border_b=HAIRLINE border_color=rule
              bg=band(|p| p.foreground.mix(p.background, 10)) cursor=Cursor::Pointer overflow_hidden
              on_click={move |_| {
@@ -851,7 +854,13 @@ fn header(handle: &ReviewHandle, index: usize) -> Div {
     .hover(move |style| style.bg(band(|p| p.foreground.mix(p.background, 18))))
 }
 
-fn preview_toggle(handle: &ReviewHandle, index: usize, source: bool, previewed: bool) -> SegmentedControl {
+fn preview_toggle(
+    handle: &ReviewHandle,
+    index: usize,
+    source: bool,
+    previewed: bool,
+    test_id: impl Fn(&str) -> String,
+) -> SegmentedControl {
     let handle = *handle;
     let raw = if source {
         (false, "show-source", IconName::FileText, "Show source")
@@ -862,7 +871,7 @@ fn preview_toggle(handle: &ReviewHandle, index: usize, source: bool, previewed: 
         [raw, (true, "preview-markdown", IconName::Eye, "Preview markdown")].map(|(preview, id, icon, text)| {
             let label = tooltip(text, shortcut_label(&C::ToggleMarkdownPreview(None)));
             view! {
-                <segment test_id={format!("{id}-{index}")} label icon=icon selected={previewed == preview}
+                <segment test_id={test_id(id)} label icon=icon selected={previewed == preview}
                          on_click={move || {
                              if previewed != preview {
                                  handle.handle_command(C::ToggleMarkdownPreview(Some(index)));
@@ -870,7 +879,7 @@ fn preview_toggle(handle: &ReviewHandle, index: usize, source: bool, previewed: 
                          }}/>
             }
         });
-    view! { <segmented_control test_id={format!("markdown-toggle-{index}")} flex_none p=2.0>{..segments}</segmented_control> }
+    view! { <segmented_control test_id={test_id("markdown-toggle")} flex_none p=2.0>{..segments}</segmented_control> }
 }
 
 fn markdown_preview(handle: &ReviewHandle, file: usize) -> Div {

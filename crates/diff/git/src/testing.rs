@@ -10,6 +10,7 @@ use tempfile::TempDir;
 
 #[derive(Debug, Clone, Default)]
 pub struct RepoFixtureBuilder {
+    branch: Option<String>,
     files: Vec<(String, Vec<u8>)>,
     ignored: Vec<String>,
     committed: bool,
@@ -19,6 +20,13 @@ impl RepoFixtureBuilder {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Names the initial branch instead of `main`.
+    #[must_use]
+    pub fn branch(mut self, name: &str) -> Self {
+        self.branch = Some(name.to_owned());
+        self
     }
 
     /// Writes a file, creating parent directories, before the optional commit.
@@ -48,7 +56,7 @@ impl RepoFixtureBuilder {
         let dir = TempDir::new().expect("temporary directory");
         let root = dir.path().canonicalize().expect("canonical temporary path");
         let repo = RepoFixture { directory: Arc::new(dir), shared_repository: None, root };
-        repo.git(&["init", "--initial-branch=main"]);
+        repo.git(&["init", &format!("--initial-branch={}", self.branch.as_deref().unwrap_or("main"))]);
         repo.git(&["config", "user.name", "Diff Contract Test"]);
         repo.git(&["config", "user.email", "diff@example.com"]);
         if !self.ignored.is_empty() {
@@ -113,6 +121,13 @@ impl RepoFixture {
         self.run_git(args);
     }
 
+    pub fn branch_with_commits(&self, branch: &str, subjects: &[&str]) {
+        self.git(&["checkout", "-b", branch]);
+        for subject in subjects {
+            self.git(&["commit", "--allow-empty", "-m", subject]);
+        }
+    }
+
     fn run_git(&self, args: &[&str]) -> String {
         let output = Command::new("git").current_dir(&self.root).args(args).output().expect("git must run");
         assert!(output.status.success(), "git {args:?} failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -139,6 +154,12 @@ impl RepoFixture {
     /// Stages and commits every change in the worktree.
     pub fn commit_all(&self) {
         let _ = self.commit("fixture");
+    }
+
+    /// Writes one file, then stages and commits every change in the worktree.
+    pub fn commit_file(&self, path: &str, contents: impl AsRef<[u8]>, message: &str) -> CommitId {
+        self.write(path, contents);
+        self.commit(message)
     }
 
     #[must_use]

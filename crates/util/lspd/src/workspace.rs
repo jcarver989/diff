@@ -22,7 +22,7 @@ impl Workspace {
         timeouts: Timeouts,
     ) -> DaemonResult<Self> {
         let workspace = Self { key, sessions, timeouts };
-        let session = workspace.current().await?;
+        let session = workspace.lookup().await?;
         workspace
             .within_deadline(&session, session.wait_until_initialized())
             .await
@@ -35,7 +35,7 @@ impl Workspace {
         match call {
             DaemonCall::Lsp { method, params } => match self.lsp(&session, &method, &params).await {
                 Err(CallError::Closed) => {
-                    session.kill();
+                    session.kill("the language server closed its connection".to_owned());
                     self.lsp(&self.current().await?, &method, &params).await
                 }
                 result => result,
@@ -64,12 +64,18 @@ impl Workspace {
         work: impl Future<Output = T>,
     ) -> Result<T, CallError> {
         timeout(self.timeouts.request, work).await.map_err(|_| {
-            session.kill();
+            session.kill(format!("it did not respond within {}s", self.timeouts.request.as_secs()));
             CallError::TimedOut { after: self.timeouts.request }
         })
     }
 
-    async fn current(&self) -> DaemonResult<WorkspaceSession> {
+    async fn current(&self) -> Result<WorkspaceSession, CallError> {
+        let session = self.lookup().await?;
+        self.within_deadline(&session, session.wait_until_initialized()).await??;
+        Ok(session)
+    }
+
+    async fn lookup(&self) -> DaemonResult<WorkspaceSession> {
         let (reply, current) = oneshot::channel();
         self.sessions.send((self.key.clone(), reply)).await.map_err(|_| DaemonError::ShuttingDown)?;
         current.await.map_err(|_| DaemonError::ShuttingDown)?

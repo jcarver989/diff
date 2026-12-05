@@ -58,6 +58,14 @@ pub(crate) fn cargo_project(name: &str) -> TestWorkspace {
         .file("src/main.rs", "fn main() {}\n")
 }
 
+pub(crate) const REJECTS_LSP_FLAG: &str =
+    "#!/bin/sh\necho \"error TS5023: Unknown compiler option '--lsp'.\" >&2\nexit 1\n";
+
+pub(crate) fn fake_server_executable() -> String {
+    let server = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/common/fake_lsp_server.py");
+    format!("#!/bin/sh\nexec python3 '{server}'\n")
+}
+
 pub(crate) fn file_uri(path: &Path) -> Uri {
     path_to_uri(path).expect("Invalid file path")
 }
