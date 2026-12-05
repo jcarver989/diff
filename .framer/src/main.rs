@@ -25,12 +25,28 @@ fn main() -> ExitCode {
 
     let mut project = Project::new();
     project.apply(monorepo);
+    configure_ci_mise_action(&mut project);
     project.apply(rouge);
     project.add(TomlKeys::new("release-plz.toml").set_item("package", Item::ArrayOfTables(released_packages())));
     configure_cargo(&mut project);
     configure_dist_tasks(&mut project);
     project.toml("clippy.toml").set("disallowed-methods", disallowed_radii());
     project.synth()
+}
+
+fn configure_ci_mise_action(project: &mut Project) {
+    let workflow = project
+        .get_mut::<framer::github::Ci>()
+        .expect("RustMonorepo adds a CI workflow");
+    for job in ["fmt", "lint", "test", "docs", "framer", "features"] {
+        let install_tools = workflow
+            .job_mut(job)
+            .expect("RustMonorepo adds the expected CI job")
+            .steps_mut()
+            .get_mut(1)
+            .expect("CI jobs install tools after checkout");
+        *install_tools = Step::uses("jdx/mise-action@v5.3.0").name("Install tools");
+    }
 }
 
 fn configure_cargo(project: &mut Project) {
