@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.11](https://github.com/jcarver989/diff/compare/clankerdiff-watch-v0.10.10...clankerdiff-watch-v0.10.11) - 2026-12-05
+
+### Other
+
+- Share filesystem watching and make LSP startup resilient ([#174](https://github.com/jcarver989/diff/pull/174))
+
 ### Breaking changes
 
 - Remove the `file_watcher` module (`FileWatcher`, `NotifyFileWatcher`, `FakeFileWatcher`); use `clankerdiff_fswatch::TreeWatcher` directly. `WatchError::FileWatch` now wraps `TreeWatchError` (re-exported from this crate) instead of `FileWatchError`, so exhaustive matches must also handle `TreeWatchError::Stopped`.
