@@ -86,7 +86,7 @@ impl WatchedFiles {
             let _ = ready.send(());
             result
         }));
-        let watched = Self {
+        let files = Self {
             root: root.to_owned(),
             server,
             registrations: HashMap::new(),
@@ -95,7 +95,7 @@ impl WatchedFiles {
             prefixes: Vec::new(),
             watcher,
         };
-        (watched, installed)
+        (files, installed)
     }
 
     pub(crate) const fn starting(&self) -> bool {
@@ -122,13 +122,14 @@ impl WatchedFiles {
                 };
                 WatchEvent::Installed
             }
-            WatchState::Running(watcher) => match watcher.recv().await {
-                Some(batch) => WatchEvent::Batch(batch),
-                None => {
+            WatchState::Running(watcher) => {
+                if let Some(batch) = watcher.recv().await {
+                    WatchEvent::Batch(batch)
+                } else {
                     self.watcher = WatchState::Failed(Arc::new(TreeWatchError::Stopped));
                     WatchEvent::Batch(Batch::Rescan)
                 }
-            },
+            }
             WatchState::Failed(_) => pending().await,
         }
     }

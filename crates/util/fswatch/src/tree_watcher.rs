@@ -98,8 +98,8 @@ async fn run(
             biased;
             () = batches.closed() => return,
             Some((walks, reply)) = updates.recv() => {
-                let Ok((updated, result)) = spawn_blocking(move || watches.set_walks(walks)).await else { return };
-                watches = updated;
+                let Ok((rewalked, result)) = spawn_blocking(move || watches.set_walks(walks)).await else { return };
+                watches = rewalked;
                 let _ = reply.send(result);
             }
             permit = batches.reserve(), if debounced => {
