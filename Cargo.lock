@@ -146,9 +146,9 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "ahash"
-version = "0.8.15"
+version = "0.8.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3019c0b8d883a8a17df3129e417ef463c087807d245e8881a31d583dee1c0519"
+checksum = "df3ca8d1551af9c10613a1d38022524dc2ea76206f87b36e9d273bbe8e3e8d05"
 dependencies = [
  "cfg-if",
  "getrandom 0.4.3",
@@ -1550,7 +1550,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-cli"
-version = "0.10.11"
+version = "0.10.12"
 dependencies = [
  "clankerdiff-client",
  "clankerdiff-core",
@@ -1577,7 +1577,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-client"
-version = "0.10.10"
+version = "0.10.11"
 dependencies = [
  "async-channel",
  "clankerdiff-core",
@@ -1713,7 +1713,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-ratatui"
-version = "0.10.10"
+version = "0.10.11"
 dependencies = [
  "bitflags 2.13.2",
  "clankerdiff-client",
@@ -1749,7 +1749,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-rouge"
-version = "0.10.10"
+version = "0.10.11"
 dependencies = [
  "clankerdiff-client",
  "clankerdiff-core",
@@ -1765,7 +1765,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-server"
-version = "0.10.11"
+version = "0.10.12"
 dependencies = [
  "async-channel",
  "axum",
@@ -3613,9 +3613,9 @@ dependencies = [
 
 [[package]]
 name = "lucide-static-svg"
-version = "1.87.0"
+version = "1.88.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0fdb99a0954a808fe3732c5b8aae0284762d2960c20f0fbae8267692d8346daa"
+checksum = "21ae73076f866608910fdd0056bfc12405ca83196cf18eda0c969d18ea1c26e7"
 
 [[package]]
 name = "matchers"
