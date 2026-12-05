@@ -39,6 +39,7 @@
         "workspace.dependencies.rouge-syntax",
         "workspace.dependencies.rouge-markdown",
         "workspace.dependencies.clankerdiff-fingerprint.path",
+        "workspace.dependencies.clankerdiff-fswatch.path",
         "workspace.dependencies.clankerdiff-lspd.path",
         "workspace.dependencies.clankerdiff-ui-core.path",
         "workspace.dependencies.clankerdiff-core.path",

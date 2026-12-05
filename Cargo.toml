@@ -20,6 +20,7 @@ lto = "thin"
 
 [workspace.dependencies]
 clankerdiff-fingerprint = { version = "0.10.9", path = "crates/util/fingerprint" }
+clankerdiff-fswatch = { version = "0.10.9", path = "crates/util/fswatch" }
 clankerdiff-lspd = { version = "0.10.9", path = "crates/util/lspd" }
 clankerdiff-ui-core = { version = "0.10.9", path = "crates/ui/core" }
 clankerdiff-core = { version = "0.10.9", path = "crates/diff/core" }

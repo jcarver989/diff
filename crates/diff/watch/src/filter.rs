@@ -1,5 +1,8 @@
+use clankerdiff_fswatch::Batch;
 use clankerdiff_git::GitRepository;
 use std::path::{Component, Path, PathBuf};
+
+const MAX_CHECKED_PATHS: usize = 1024;
 
 const GIT_METADATA_ENTRIES: [&str; 7] =
     ["index", "HEAD", "ORIG_HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REBASE_HEAD", "packed-refs"];
@@ -16,13 +19,13 @@ enum PathClass {
     Ignored,
 }
 
-pub(crate) async fn should_refresh(
-    repository: &GitRepository,
-    metadata_directories: &[PathBuf],
-    paths: Vec<PathBuf>,
-) -> bool {
+pub(crate) async fn should_refresh(repository: &GitRepository, metadata_directories: &[PathBuf], batch: Batch) -> bool {
+    let changes = match batch {
+        Batch::Changes(changes) if changes.len() <= MAX_CHECKED_PATHS => changes,
+        Batch::Changes(_) | Batch::Rescan => return true,
+    };
     let mut worktree = Vec::new();
-    for path in paths {
+    for path in changes.into_keys() {
         match classify(repository.root(), metadata_directories, &path) {
             PathClass::Ignored => {}
             PathClass::GitMetadata => return true,

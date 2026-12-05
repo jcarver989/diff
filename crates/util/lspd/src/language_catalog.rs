@@ -46,7 +46,7 @@ impl LanguageId {
     pub(crate) const fn server(self) -> &'static ServerSpec {
         match self {
             Self::Rust => &RUST_ANALYZER,
-            Self::TypeScript | Self::TypeScriptReact | Self::JavaScript | Self::JavaScriptReact => &TSC,
+            Self::TypeScript | Self::TypeScriptReact | Self::JavaScript | Self::JavaScriptReact => &TYPESCRIPT,
             Self::Python => &PYRIGHT,
             Self::Go => &GOPLS,
             Self::Cpp | Self::C => &CLANGD,
@@ -79,10 +79,16 @@ pub(crate) struct ServerSpec {
     pub(crate) name: &'static str,
     pub(crate) display_name: &'static str,
     pub(crate) installation_instructions: Option<&'static str>,
-    args: &'static [&'static str],
+    pub(crate) candidates: &'static [Candidate],
+    pub(crate) project: ProjectMarkers,
+}
+
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Candidate {
+    pub(crate) program: &'static str,
+    pub(crate) args: &'static [&'static str],
     pub(crate) diagnostics_mode: DiagnosticsMode,
     pub(crate) reports_server_status: bool,
-    pub(crate) project: ProjectMarkers,
 }
 
 #[derive(Debug, PartialEq, Eq, Hash)]
@@ -110,10 +116,6 @@ impl ServerSpec {
         LanguageId::from_path(path).is_some_and(|language| language.server() == self)
     }
 
-    pub(crate) fn command(&self) -> ServerCommand {
-        ServerCommand { command: self.name.to_owned(), args: self.args.iter().map(ToString::to_string).collect() }
-    }
-
     pub(crate) fn unavailable(&self, error: &impl ToString) -> String {
         let error = error.to_string();
         match self.installation_instructions {
@@ -139,62 +141,58 @@ pub fn detect_project_languages(root: &Path) -> Vec<LanguageId> {
     detected
 }
 
-const PUSH: ServerSpec = ServerSpec {
-    name: "",
-    display_name: "",
-    installation_instructions: None,
-    args: &[],
-    diagnostics_mode: DiagnosticsMode::Push,
-    reports_server_status: false,
-    project: ProjectMarkers { workspace: None, projects: &[] },
-};
+const PUSH: Candidate =
+    Candidate { program: "", args: &[], diagnostics_mode: DiagnosticsMode::Push, reports_server_status: false };
 
 const RUST_ANALYZER: ServerSpec = ServerSpec {
-    name: "rust-analyzer",
+    name: "rust",
     display_name: "rust-analyzer",
-    reports_server_status: true,
+    installation_instructions: None,
+    candidates: &[Candidate { program: "rust-analyzer", reports_server_status: true, ..PUSH }],
     project: ProjectMarkers { workspace: Some(("Cargo.toml", "[workspace]")), projects: &["Cargo.toml"] },
-    ..PUSH
 };
 
-const TSC: ServerSpec = ServerSpec {
-    name: "tsc",
-    display_name: "TypeScript 7 language server",
+const TYPESCRIPT: ServerSpec = ServerSpec {
+    name: "typescript",
+    display_name: "TypeScript language server",
     installation_instructions: Some(
-        "It requires TypeScript 7 or newer. Install it in this workspace with \
-         `npm install --save-dev typescript@^7`, or install it globally with \
-         `npm install --global typescript@^7`, then retry.",
+        "It requires TypeScript 7 or newer, or typescript-language-server. Install TypeScript 7 in this workspace \
+         with `npm install --save-dev typescript@^7` or globally with `npm install --global typescript@^7`, \
+         or run `npm install --global typescript-language-server typescript`, then retry.",
     ),
-    args: &["--lsp", "--stdio"],
-    diagnostics_mode: DiagnosticsMode::Pull,
+    candidates: &[
+        Candidate { program: "tsc", args: &["--lsp", "--stdio"], diagnostics_mode: DiagnosticsMode::Pull, ..PUSH },
+        Candidate { program: "typescript-language-server", args: &["--stdio"], ..PUSH },
+    ],
     project: ProjectMarkers {
         workspace: Some(("package.json", "\"workspaces\"")),
         projects: &["package.json", "tsconfig.json"],
     },
-    ..PUSH
 };
 
 const PYRIGHT: ServerSpec = ServerSpec {
-    name: "pyright-langserver",
+    name: "python",
     display_name: "Pyright language server",
-    args: &["--stdio"],
+    installation_instructions: None,
+    candidates: &[Candidate { program: "pyright-langserver", args: &["--stdio"], ..PUSH }],
     project: ProjectMarkers {
         workspace: None,
         projects: &["pyproject.toml", "setup.cfg", "setup.py", "requirements.txt"],
     },
-    ..PUSH
 };
 
 const GOPLS: ServerSpec = ServerSpec {
-    name: "gopls",
+    name: "go",
     display_name: "gopls language server",
+    installation_instructions: None,
+    candidates: &[Candidate { program: "gopls", ..PUSH }],
     project: ProjectMarkers { workspace: Some(("go.work", "")), projects: &["go.mod"] },
-    ..PUSH
 };
 
 const CLANGD: ServerSpec = ServerSpec {
-    name: "clangd",
+    name: "c",
     display_name: "clangd language server",
+    installation_instructions: None,
+    candidates: &[Candidate { program: "clangd", ..PUSH }],
     project: ProjectMarkers { workspace: Some(("CMakeLists.txt", "")), projects: &[] },
-    ..PUSH
 };

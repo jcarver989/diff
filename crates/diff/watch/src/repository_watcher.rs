@@ -1,17 +1,12 @@
-#[cfg(feature = "test-support")]
-use crate::file_watcher::{FakeFileWatcher, FakeFileWatcherHandle};
-use crate::{
-    error::WatchError,
-    file_watcher::{FileWatcher, NotifyFileWatcher, worktree_walk},
-    filter::should_refresh,
-};
+use crate::{error::WatchError, filter::should_refresh};
 use clankerdiff_core::{BaseSelection, CommitStack, DiffDocument, RepoPath, ReviewTarget};
+use clankerdiff_fswatch::TreeWatcher;
 use clankerdiff_git::{GitError, GitRepository, ReviewStack};
 use ignore::WalkBuilder;
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
 use tokio::{
     sync::{mpsc, oneshot, watch},
-    task::{JoinHandle, spawn_blocking},
+    task::JoinHandle,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,32 +151,43 @@ impl RepositoryWatcher {
         target: impl Into<ReviewTarget>,
         options: WatchOptions,
     ) -> Result<Self, WatchError> {
-        let watcher = Self::create_file_watcher(&repository, options.debounce).await?;
-        Self::start(repository, target.into(), options.base, watcher).await
+        let metadata_directories = repository.metadata_directories().await?;
+        let watcher = TreeWatcher::start(walks(&repository, &metadata_directories), options.debounce).await?;
+        Self::start(repository, target.into(), options.base, watcher, metadata_directories).await
     }
 
     #[cfg(feature = "test-support")]
-    pub async fn spawn_with_fake_watcher(
+    pub async fn spawn_with_watcher(
         repository: GitRepository,
         target: impl Into<ReviewTarget>,
         base: BaseSelection,
-    ) -> Result<(Self, FakeFileWatcherHandle), WatchError> {
-        let (watcher, handle) = FakeFileWatcher::new();
-        Ok((Self::start(repository, target.into(), base, watcher).await?, handle))
+        watcher: TreeWatcher,
+    ) -> Result<Self, WatchError> {
+        let metadata_directories = repository.metadata_directories().await?;
+        Self::start(repository, target.into(), base, watcher, metadata_directories).await
     }
 
     async fn start(
         repository: GitRepository,
         target: ReviewTarget,
         base: BaseSelection,
-        watcher: impl FileWatcher,
+        watcher: TreeWatcher,
+        metadata_directories: Vec<PathBuf>,
     ) -> Result<Self, WatchError> {
         let mut stack = ReviewStack::new(repository.clone());
         let commits = stack.update(Some(base)).await?;
         let loaded = load(&repository, &target, commits, true).await?;
         let (request_tx, request_rx) = mpsc::channel(64);
         let (state_tx, state_rx) = watch::channel(RepositoryState::new(loaded));
-        let actor = RepositoryActor { repository, target, stack, request_rx, state_tx, subscriptions: HashMap::new() };
+        let actor = RepositoryActor {
+            repository,
+            metadata_directories,
+            target,
+            stack,
+            request_rx,
+            state_tx,
+            subscriptions: HashMap::new(),
+        };
         Ok(Self { request_tx, state_rx, task: tokio::spawn(actor.run(watcher)) })
     }
 
@@ -194,37 +200,6 @@ impl RepositoryWatcher {
         self.request_tx.send(RepositoryRequest::Shutdown).await.map_err(|_| WatchError::Stopped)?;
         (&mut self.task).await.map_err(|_| WatchError::Stopped)
     }
-
-    async fn create_file_watcher(
-        repository: &GitRepository,
-        debounce: Duration,
-    ) -> Result<NotifyFileWatcher, WatchError> {
-        let directories = repository.metadata_directories().await?;
-        let mut worktree = worktree_walk(repository.root());
-        worktree.filter_entry(|entry| entry.file_name() != ".git");
-        let mut walks = vec![worktree];
-        if let Some((first, rest)) = directories.split_first() {
-            let mut metadata = WalkBuilder::new(first);
-            for directory in rest {
-                metadata.add(directory);
-            }
-            metadata.standard_filters(false).filter_entry(|entry| {
-                entry.depth() != 1 || matches!(entry.file_name().to_str(), Some("refs" | "info"))
-            });
-            walks.push(metadata);
-        }
-        let repository = repository.clone();
-        let watcher = spawn_blocking(move || {
-            NotifyFileWatcher::with_walks(walks, debounce, move |paths| {
-                let repository = repository.clone();
-                let directories = directories.clone();
-                async move { should_refresh(&repository, &directories, paths).await }
-            })
-        })
-        .await
-        .map_err(|_| WatchError::Stopped)??;
-        Ok(watcher)
-    }
 }
 
 impl Drop for RepositoryWatcher {
@@ -235,6 +210,7 @@ impl Drop for RepositoryWatcher {
 
 struct RepositoryActor {
     repository: GitRepository,
+    metadata_directories: Vec<PathBuf>,
     target: ReviewTarget,
     stack: ReviewStack,
     request_rx: mpsc::Receiver<RepositoryRequest>,
@@ -243,7 +219,7 @@ struct RepositoryActor {
 }
 
 impl RepositoryActor {
-    async fn run(mut self, mut watcher: impl FileWatcher) {
+    async fn run(mut self, mut watcher: TreeWatcher) {
         let mut watching = true;
         loop {
             tokio::select! {
@@ -268,8 +244,12 @@ impl RepositoryActor {
                     }
                     Some(RepositoryRequest::Shutdown) | None => return,
                 },
-                event = watcher.recv(), if watching => match event {
-                    Some(()) => self.refresh_active().await,
+                batch = watcher.recv(), if watching => match batch {
+                    Some(batch) => {
+                        if should_refresh(&self.repository, &self.metadata_directories, batch).await {
+                            self.refresh_active().await;
+                        }
+                    }
                     None => watching = false,
                 },
             }
@@ -339,6 +319,23 @@ impl RepositoryActor {
         }
         outcome
     }
+}
+
+fn walks(repository: &GitRepository, metadata_directories: &[PathBuf]) -> Vec<WalkBuilder> {
+    let mut worktree = WalkBuilder::new(repository.root());
+    worktree.hidden(false).ignore(false).filter_entry(|entry| entry.file_name() != ".git");
+    let mut walks = vec![worktree];
+    if let Some((first, rest)) = metadata_directories.split_first() {
+        let mut metadata = WalkBuilder::new(first);
+        for directory in rest {
+            metadata.add(directory);
+        }
+        metadata
+            .standard_filters(false)
+            .filter_entry(|entry| entry.depth() != 1 || matches!(entry.file_name().to_str(), Some("refs" | "info")));
+        walks.push(metadata);
+    }
+    walks
 }
 
 type Loaded = (DiffDocument, Vec<RepoPath>);

@@ -1,12 +1,14 @@
-use crate::hooks::TestHooks;
+use crate::file_watcher::WatchFactory;
+use crate::hooks::{TestHooks, TestPoint};
 use crate::language_catalog::ServerCommand;
-use crate::protocol::{DaemonCall, DaemonRequest, DaemonResponse, JsonFrames};
+use crate::language_server::Phase;
+use crate::protocol::{DEFAULT_REQUEST_TIMEOUT_SECS, DaemonCall, DaemonRequest, DaemonResponse, JsonFrames};
 use crate::workspace::{SessionRequest, Workspace};
 use crate::workspace_key::WorkspaceKey;
 use crate::workspace_session::WorkspaceSession;
-use futures::future::join_all;
 use futures::{SinkExt, StreamExt};
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::fs::{File, create_dir_all, remove_file};
 use std::io;
 use std::os::unix::net::UnixListener as StdUnixListener;
@@ -23,6 +25,8 @@ use tokio_util::codec::{FramedRead, FramedWrite};
 
 const LIVENESS_INTERVAL: Duration = Duration::from_secs(10);
 const SESSION_CAPACITY: usize = 16;
+const RETRY_BACKOFF: Duration = Duration::from_secs(1);
+const MAX_RETRY_BACKOFF: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Error)]
 pub enum DaemonError {
@@ -30,10 +34,8 @@ pub enum DaemonError {
     Io(#[from] io::Error),
     #[error("Failed to bind to socket: {0}")]
     BindFailed(#[source] io::Error),
-    #[error("Failed to spawn LSP: {0}")]
-    LspSpawnFailed(String),
-    #[error("Language server failed to complete initialization (it exited or rejected `initialize`)")]
-    LspInitializeFailed,
+    #[error("{0}")]
+    LspStartFailed(String),
     #[error("Language server did not answer `initialize` within {}s", .0.as_secs())]
     LspInitializeTimedOut(Duration),
     #[error("Lockfile error: {0}")]
@@ -54,7 +56,7 @@ pub(crate) struct Timeouts {
 impl Default for Timeouts {
     fn default() -> Self {
         Self {
-            request: Duration::from_secs(120),
+            request: Duration::from_secs(DEFAULT_REQUEST_TIMEOUT_SECS),
             diagnostics: Duration::from_secs(20),
             diagnostics_settle: Duration::from_millis(600),
         }
@@ -65,7 +67,14 @@ impl Default for Timeouts {
 pub(crate) struct SpawnOptions {
     pub(crate) timeouts: Timeouts,
     pub(crate) command: Option<ServerCommand>,
+    pub(crate) search_path: Option<OsString>,
+    pub(crate) watcher: WatchFactory,
     pub(crate) hooks: TestHooks,
+}
+
+struct Slot {
+    session: WorkspaceSession,
+    failed_starts: u32,
 }
 
 pub(crate) struct LspDaemon {
@@ -112,7 +121,9 @@ impl LspDaemon {
                     Ok((stream, _)) => {
                         last_activity = Instant::now();
                         next_client += 1;
-                        clients.spawn(handle_client(stream, requests.clone(), self.options.timeouts, next_client));
+                        clients.spawn(handle_client(
+                            stream, requests.clone(), self.options.timeouts, self.options.hooks.clone(), next_client,
+                        ));
                     }
                     Err(err) => tracing::warn!("Failed to accept connection: {err}"),
                 },
@@ -132,7 +143,9 @@ impl LspDaemon {
                 }
             }
         }
-        join_all(sessions.values().map(WorkspaceSession::shutdown)).await;
+        for slot in sessions.values() {
+            slot.session.shutdown();
+        }
         let _ = remove_file(&self.socket_path);
         let _ = remove_file(self.socket_path.with_extension("lock"));
         Ok(())
@@ -140,20 +153,45 @@ impl LspDaemon {
 }
 
 fn session(
-    sessions: &mut HashMap<WorkspaceKey, WorkspaceSession>,
+    sessions: &mut HashMap<WorkspaceKey, Slot>,
     key: WorkspaceKey,
     options: &SpawnOptions,
 ) -> DaemonResult<WorkspaceSession> {
-    if let Some(session) = sessions.get(&key).filter(|session| session.is_alive()) {
-        return Ok(session.clone());
-    }
-    let session = WorkspaceSession::spawn(key.root(), key.server(), options)?;
-    sessions.insert(key, session.clone());
+    let failed_starts = match sessions.get_mut(&key) {
+        None => 0,
+        Some(slot) => match slot.session.phase() {
+            Phase::Starting => return Ok(slot.session.clone()),
+            Phase::Running { .. } => {
+                slot.failed_starts = 0;
+                return Ok(slot.session.clone());
+            }
+            Phase::Stopped => 0,
+            Phase::Failed { error, at } => {
+                let failed_starts = slot.failed_starts + 1;
+                if at.elapsed() < retry_backoff(failed_starts) {
+                    return Err(DaemonError::LspStartFailed(error));
+                }
+                failed_starts
+            }
+        },
+    };
+    let session = WorkspaceSession::spawn(key.root(), key.server(), options);
+    sessions.insert(key, Slot { session: session.clone(), failed_starts });
     Ok(session)
 }
 
-#[tracing::instrument(skip(stream, sessions, timeouts))]
-async fn handle_client(stream: UnixStream, sessions: mpsc::Sender<SessionRequest>, timeouts: Timeouts, client: u64) {
+fn retry_backoff(failed_starts: u32) -> Duration {
+    RETRY_BACKOFF.saturating_mul(1 << failed_starts.saturating_sub(1).min(16)).min(MAX_RETRY_BACKOFF)
+}
+
+#[tracing::instrument(skip(stream, sessions, timeouts, hooks))]
+async fn handle_client(
+    stream: UnixStream,
+    sessions: mpsc::Sender<SessionRequest>,
+    timeouts: Timeouts,
+    hooks: TestHooks,
+    client: u64,
+) {
     let (reader, writer) = tokio::io::split(stream);
     let mut reader = FramedRead::new(reader, JsonFrames::<DaemonRequest>::default());
     let (responses, mut pending) = mpsc::channel::<DaemonResponse>(100);
@@ -166,6 +204,7 @@ async fn handle_client(stream: UnixStream, sessions: mpsc::Sender<SessionRequest
         }
     });
     if let Some(Ok(DaemonRequest::Initialize { root, server })) = reader.next().await {
+        hooks.pause(TestPoint::DaemonInitialize).await;
         let opened = open(sessions, &root, &server, timeouts).await;
         let initialized = opened.as_ref().map(|_| ()).map_err(Clone::clone);
         let _ = responses.send(DaemonResponse::Initialized(initialized)).await;
@@ -226,6 +265,7 @@ pub use entry::run_if_requested;
 mod entry {
     use super::{DaemonError, LspDaemon, SpawnOptions, Timeouts};
     use crate::log_file::LogFile;
+    use crate::protocol::{DEFAULT_REQUEST_TIMEOUT_SECS, REQUEST_TIMEOUT_ENV};
     use clap::Parser;
     use std::path::PathBuf;
     use std::process::ExitCode;
@@ -258,7 +298,7 @@ mod entry {
         #[arg(long, default_value = "300")]
         idle_timeout: u64,
 
-        #[arg(long, env = "CLANKERDIFF_LSPD_REQUEST_TIMEOUT", default_value = "120", value_parser = clap::value_parser!(u64).range(1..))]
+        #[arg(long, env = REQUEST_TIMEOUT_ENV, default_value_t = DEFAULT_REQUEST_TIMEOUT_SECS, value_parser = clap::value_parser!(u64).range(1..))]
         request_timeout: u64,
 
         #[arg(long, default_value = "info")]

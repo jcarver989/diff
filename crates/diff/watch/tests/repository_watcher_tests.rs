@@ -6,12 +6,13 @@ mod test_result;
 mod wait;
 
 use clankerdiff_core::{BaseSelection, DiffDocument, DiffScope, RepoPath, RepositoryAction, StageState};
+use clankerdiff_fswatch::TreeWatcher;
 use clankerdiff_git::testing::{RepoFixture, RepoFixtureBuilder};
 use clankerdiff_watch::{RepositoryRequest, RepositoryState, RepositoryWatcher, WatchOptions};
 use repository_watcher_assertions::{assert_snapshot_unchanged, healthy, wait_for_snapshot};
 use std::time::Duration;
 use test_result::TestResult;
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use wait::{observe, wait_for, wait_until};
 
 #[tokio::test]
@@ -361,10 +362,10 @@ async fn new_nested_directories_and_ignore_changes_are_observed() -> TestResult 
 #[tokio::test]
 async fn explicit_refresh_and_shutdown_still_work_after_the_file_watcher_closes() -> TestResult {
     let repo = RepoFixtureBuilder::new().file("file.txt", "original\n").committed().build();
-    let (watcher, notifications) =
-        RepositoryWatcher::spawn_with_fake_watcher(repo.repository().await, DiffScope::Both, BaseSelection::Auto)
+    let closed = TreeWatcher::from(mpsc::channel(1).1);
+    let watcher =
+        RepositoryWatcher::spawn_with_watcher(repo.repository().await, DiffScope::Both, BaseSelection::Auto, closed)
             .await?;
-    drop(notifications);
     let mut state = watcher.state_rx.clone();
     repo.write("file.txt", "refreshed\n");
     assert_snapshot_unchanged(&mut state).await;

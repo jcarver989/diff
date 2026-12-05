@@ -10,6 +10,8 @@ for flag in ("--wedge-on", "--crash-on", "--fail-on", "--garble-before", "--defi
     parser.add_argument(flag, action="append", default=[])
 parser.add_argument("--pull-diagnostics", action="store_true")
 parser.add_argument("--refresh-on-pull", action="store_true")
+parser.add_argument("--ask-during-initialize", action="store_true")
+parser.add_argument("--watch", default="**/*")
 cli = parser.parse_args()
 defined = {}
 for definition in cli.define:
@@ -21,6 +23,9 @@ texts, opens, save_counts, held = {}, {}, {}, {}
 cancelled_since_open, wedged = set(), set()
 refresh_supported = status_supported = loading = released = False
 root_path = None
+watched_changes = {}
+registration_request = registration_reply = None
+registration_waiters = []
 next_request_id = watcher_generation = pull_count = 0
 
 
@@ -48,19 +53,24 @@ def notify(method, params):
 def request(method, params):
     global next_request_id
     next_request_id += 1
-    write({"id": f"fake-{next_request_id}", "method": method, "params": params})
+    request_id = f"fake-{next_request_id}"
+    write({"id": request_id, "method": method, "params": params})
+    return request_id
 
 
 def watcher_registration():
     return {"id": f"fake-watcher-{watcher_generation}", "method": "workspace/didChangeWatchedFiles"}
 
 
-def register_watchers():
-    global watcher_generation
+def register_watchers(additional=None):
+    global watcher_generation, registration_request, registration_reply
     watcher_generation += 1
-    watchers = [{"globPattern": f"{root_path}/**/*"}]
+    watchers = [{"globPattern": f"{root_path}/{cli.watch}"}]
+    if additional:
+        watchers.append({"globPattern": f"{root_path}/{additional}"})
     registration = {**watcher_registration(), "registerOptions": {"watchers": watchers}}
-    request("client/registerCapability", {"registrations": [registration]})
+    registration_reply = None
+    registration_request = request("client/registerCapability", {"registrations": [registration]})
 
 
 def read_message():
@@ -148,6 +158,11 @@ while (message := read_message()) is not None:
     method = message.get("method")
     params = message.get("params", {})
     if method is None:
+        if registration_request is not None and message.get("id") == registration_request:
+            registration_reply = {key: message[key] for key in ("error", "result") if key in message}
+            for waiter in registration_waiters:
+                write({"id": waiter, **registration_reply})
+            registration_waiters.clear()
         continue
     if method in cli.crash_on:
         sys.exit(1)
@@ -163,7 +178,13 @@ while (message := read_message()) is not None:
 
     uri = params.get("textDocument", {}).get("uri") if isinstance(params, dict) else None
     if method == "initialize":
+        if cli.ask_during_initialize:
+            write({"id": message["id"], "method": "window/showMessageRequest", "params": {"type": 3, "message": "Continue?"}})
+            reply = read_message()
+            if not reply or reply.get("id") != message["id"] or "result" not in reply:
+                sys.exit(1)
         root_path = uri_to_path(params["rootUri"])
+        startup_config = read_disk(os.path.join(root_path, "tsconfig.json"))
         loading = os.path.exists(os.path.join(root_path, ".fake-loading"))
         capabilities = params.get("capabilities", {})
         status_supported = (capabilities.get("experimental") or {}).get("serverStatusNotification", False)
@@ -176,7 +197,20 @@ while (message := read_message()) is not None:
         send_status()
         if cli.pull_diagnostics:
             register_watchers()
+    elif method == "fake/waitForWatchRegistration":
+        if registration_reply is None:
+            registration_waiters.append(message["id"])
+        else:
+            write({"id": message["id"], **registration_reply})
+    elif method == "fake/startupConfig":
+        respond(message, startup_config)
+    elif method == "fake/watchedChanges":
+        respond(message, watched_changes)
     elif method == "workspace/didChangeWatchedFiles":
+        for change in params["changes"]:
+            seen = watched_changes.setdefault(change["uri"], [])
+            if change["type"] not in seen:
+                seen.append(change["type"])
         if cli.pull_diagnostics and refresh_supported:
             request("workspace/diagnostic/refresh", None)
     elif method == "textDocument/diagnostic":
@@ -213,7 +247,7 @@ while (message := read_message()) is not None:
             notify("lspd/testing/requestReceived", {"method": method})
     elif method == "fake/reregisterWatchers":
         previous = watcher_registration()
-        register_watchers()
+        register_watchers(params.get("alsoWatch"))
         request("client/unregisterCapability", {"unregisterations": [previous]})
         respond(message, None)
     elif method == "fake/finishLoading":
