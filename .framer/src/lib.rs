@@ -2,14 +2,14 @@ use framer::github::Step;
 use framer::{KeyPath, Preset, Project, TomlKeys};
 
 pub const ROUGE_LINUX_PACKAGES: [&str; 3] = ["libfontconfig1-dev", "libxkbcommon-dev", "libwayland-dev"];
-const ROUGE_CRATES: [&str; 7] = [
-    "rouge",
-    "rouge-core",
-    "rouge-reactive",
-    "rouge-widgets",
-    "rouge-theme",
-    "rouge-syntax",
-    "rouge-markdown",
+const ROUGE_CRATES: [(&str, &str); 7] = [
+    ("rouge", "0.11.2"),
+    ("rouge-core", "0.14.0"),
+    ("rouge-reactive", "0.10.2"),
+    ("rouge-widgets", "0.12.0"),
+    ("rouge-theme", "0.10.3"),
+    ("rouge-syntax", "0.9.5"),
+    ("rouge-markdown", "0.11.3"),
 ];
 
 pub const CRATES: [(&str, &str); 17] = [
@@ -70,8 +70,8 @@ impl RougeApp {
 impl Preset for RougeApp {
     fn apply(self, project: &mut Project) {
         let mut keys = TomlKeys::new("Cargo.toml");
-        for name in ROUGE_CRATES {
-            keys = keys.set(KeyPath::new(["workspace", "dependencies", name]), "0.9.1");
+        for (name, version) in ROUGE_CRATES {
+            keys = keys.set(KeyPath::new(["workspace", "dependencies", name]), version);
         }
         for name in &self.crates {
             keys = keys.set(KeyPath::new(["workspace", "dependencies", name, "path"]), self.crate_path(name));

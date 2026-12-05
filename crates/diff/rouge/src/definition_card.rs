@@ -118,7 +118,10 @@ fn body(handle: ReviewHandle, card: &DefinitionCard) -> Div {
             (None, None) => None,
         };
         let docs = content.docs.map(|docs| {
-            let document = MarkdownDocument::parse_with(docs, MarkdownOptions { intra_doc_links: true });
+            let document = MarkdownDocument::parse_with(
+                docs,
+                MarkdownOptions { intra_doc_links: true, ..MarkdownOptions::default() },
+            );
             view! {
                 <scroll test_id="definition-card-docs" max_h=DOCS_MAX_HEIGHT>
                     {markdown(document)
