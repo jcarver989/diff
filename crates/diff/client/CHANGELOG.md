@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.11](https://github.com/jcarver989/diff/compare/clankerdiff-client-v0.10.10...clankerdiff-client-v0.10.11) - 2026-12-05
+
+### Other
+
+- *(deps)* bump gloo-net from 0.7.0 to 0.8.0 ([#166](https://github.com/jcarver989/diff/pull/166))
+
 ## [0.10.10](https://github.com/jcarver989/diff/compare/clankerdiff-client-v0.10.9...clankerdiff-client-v0.10.10) - 2026-12-05
 
 ### Other
