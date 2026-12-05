@@ -134,7 +134,12 @@ fn release() -> Release {
         .set("publish", false)
         .set("semver_check", false);
     let apt: InlineTable = ROUGE_LINUX_PACKAGES.into_iter().map(|package| (package, Value::from("*"))).collect();
-    Release::new()
-        .release_plz(release_plz)
-        .dist(Dist::new().version("0.31.0").allow_dirty_ci().set("system-dependencies.apt", Value::InlineTable(apt)))
+    let runners: InlineTable = [("aarch64-apple-darwin", Value::from("macos-15"))].into_iter().collect();
+    Release::new().release_plz(release_plz).dist(
+        Dist::new()
+            .version("0.31.0")
+            .allow_dirty_ci()
+            .set("system-dependencies.apt", Value::InlineTable(apt))
+            .set("github-custom-runners", Value::InlineTable(runners)),
+    )
 }

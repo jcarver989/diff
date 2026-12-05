@@ -10,6 +10,7 @@ installers = ["shell"]
 install-path = "CARGO_HOME"
 install-updater = false
 allow-dirty = ["ci"]
+github-custom-runners = { aarch64-apple-darwin = "macos-15" }
 
 [dist.system-dependencies]
 apt = { libfontconfig1-dev = "*", libxkbcommon-dev = "*", libwayland-dev = "*" }
