@@ -2,14 +2,15 @@ use crate::common::{
     REJECTS_LSP_FLAG, TestResult, TestWorkspace, fake, fake_server_executable, file_uri, hover_text, serve,
     workspace_error_count,
 };
-use clankerdiff_lspd::testing::TestDaemon;
+use clankerdiff_lspd::testing::{TestDaemon, TestGate, TestPoint};
 use clankerdiff_lspd::{ClientError, LanguageId, LspClient, WorkspaceKey};
 use futures::future::join_all;
 use std::fs;
 use std::future::pending;
 use std::path::Path;
+use std::pin::pin;
 use std::time::Duration;
-use tokio::time::timeout;
+use tokio::time::{pause, resume, timeout};
 
 #[tokio::test]
 async fn servers_that_exit_or_reject_initialize_fail_connect_with_installation_help() -> TestResult {
@@ -72,6 +73,30 @@ async fn a_failed_start_fails_calls_fast_without_restarting_the_server() -> Test
         assert!(message.contains("typescript@^7"), "{message}");
     }
     assert_eq!(fs::read_to_string(starts)?.lines().count(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_silent_daemon_times_out_and_the_same_client_can_connect_again() -> TestResult {
+    let project = TestWorkspace::new();
+    let received = TestGate::default();
+    let _daemon = fake(project.root(), LanguageId::Go, &[]).gate(TestPoint::DaemonInitialize, &received).spawn()?;
+    let client = LspClient::new(WorkspaceKey::resolve(project.root(), LanguageId::Go));
+    let mut connect = pin!(client.connect());
+    timeout(Duration::from_secs(10), received.reached_before(connect.as_mut())).await?;
+
+    pause();
+    let result = timeout(Duration::from_hours(24), connect).await?;
+    resume();
+    assert!(
+        matches!(result, Err(ClientError::InitializationFailed(ref message)) if message.contains("daemon did not reply")),
+        "{result:?}"
+    );
+    assert!(!client.is_connected());
+
+    received.release();
+    timeout(Duration::from_secs(10), client.connect()).await??;
+    assert!(client.is_connected());
     Ok(())
 }
 
