@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.11](https://github.com/jcarver989/diff/compare/clankerdiff-markdown-v0.10.10...clankerdiff-markdown-v0.10.11) - 2026-12-08
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [0.10.10](https://github.com/jcarver989/diff/compare/clankerdiff-markdown-v0.10.9...clankerdiff-markdown-v0.10.10) - 2026-12-05
 
 ### Other
