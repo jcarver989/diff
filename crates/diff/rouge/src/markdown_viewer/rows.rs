@@ -30,4 +30,11 @@ impl Rows {
         let fallback = if anchor.is_some() { 0 } else { index };
         (anchor, fallback)
     }
+
+    pub fn index_of(&self, key: &(Option<MarkdownAnchor>, usize)) -> Option<usize> {
+        match key {
+            (Some(anchor), _) => self.index(self.document.exact_target(anchor)?),
+            (None, index) => (*index < self.len()).then_some(*index),
+        }
+    }
 }

@@ -3,8 +3,8 @@ use crate::comment_editor::composer;
 use clankerdiff_core::ReviewCommand;
 use clankerdiff_markdown::{MarkdownFocusPane, MarkdownReviewComment, MarkdownTargetId};
 use rouge_core::{
-    AnyView, Apply, Color, Cursor, Div, Rect, Role, RowKey, Styled, View, component, div, dynamic, px, show, text,
-    view, virtual_list,
+    AnyView, Apply, Color, Cursor, Div, Role, Styled, View, VirtualSource, anchor, component, div, dynamic, px, show,
+    text, view, virtual_list,
 };
 use rouge_reactive::{Memo, Signal, memo, signal};
 use rouge_widgets::tokens::{GRID_MARGIN, HAIRLINE, ICON_SIZE_SMALL, Radius, Space, UNIT};
@@ -23,17 +23,17 @@ const BOTTOM_PADDING: f32 = Space::X24.px();
 pub(super) fn document(handle: &MarkdownHandle, paint: MarkdownPaint) -> impl View {
     let (rows, revision, list) = (handle.rows, handle.revision, handle.list);
     let handle = *handle;
-    let bounds = signal(Rect::ZERO);
-    let reading = memo(move || reading_span(bounds.get().size.width, READING_WIDTH));
+    let frame = anchor();
+    let reading = memo(move || reading_span(frame.size().width, READING_WIDTH));
+    let source = (move || rows.with(|rows| rows.len()))
+        .keyed(move |index| rows.with_untracked(|r| r.key(index)), move |key| rows.with_untracked(|r| r.index_of(key)))
+        .revised(move |_| revision.get());
     view! {
-        <div test_id="markdown-document" flex_1 min_w=0.0 min_h=0.0 relative track_bounds=bounds>
-            <virtual_list count={move || rows.with(|rows| rows.len())} row_height=48.0
-                          row_identity={move |index| RowKey::new(rows.with_untracked(|r| r.key(index)), revision.get())}
-                          measure_rows={move || revision.get()} handle=list size_full
-                          let:index>
+        <div test_id="markdown-document" flex_1 min_w=0.0 min_h=0.0 relative anchor=frame>
+            <virtual_list rows=source row_height=48.0 measure_rows handle=list size_full let:index>
                 {row(&handle, index, &paint, reading)}
             </virtual_list>
-            <div absolute right=0.0 top=0.0 bottom=0.0>{vertical_scrollbar(list.scroll_state())}</div>
+            <div absolute right=0.0 top=0.0 bottom=0.0>{vertical_scrollbar(list.scroll_handle())}</div>
             <show when={move || rows.with(|rows| rows.len() == 0)}>
                 <div test_id="markdown-empty" absolute inset=0.0 flex items_center justify_center>
                     <empty_state icon=IconName::FileText title="Nothing to review" detail="This document is empty."/>

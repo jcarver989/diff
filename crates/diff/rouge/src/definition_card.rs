@@ -2,7 +2,9 @@ use crate::{ReviewHandle, style};
 use clankerdiff_core::{DiffReviewCommand as C, SourceLocation};
 use clankerdiff_markdown::{MarkdownDocument, MarkdownOptions};
 use clankerdiff_symbols::{DefinitionCard, SymbolReference};
-use rouge_core::{Cursor, Div, Modifiers, Rect, Role, Styled, TextHit, View, div, dynamic, scroll, text, view};
+use rouge_core::{
+    Anchor, Cursor, Div, Modifiers, Rect, Role, Styled, TextHit, View, div, dynamic, key_convention, scroll, text, view,
+};
 use rouge_reactive::{Signal, effect, memo, signal};
 use rouge_widgets::{
     ControlSize, UiStyles, button, hover_card, markdown,
@@ -14,7 +16,7 @@ const CARD_MIN_WIDTH: f32 = 320.0;
 const DOCS_MAX_HEIGHT: f32 = 240.0;
 
 pub(crate) fn links(modifiers: Modifiers) -> bool {
-    let secondary = modifiers.command();
+    let secondary = key_convention().command(modifiers);
     secondary && !modifiers.shift && !modifiers.alt
 }
 
@@ -63,27 +65,20 @@ fn reference(handle: &ReviewHandle, origin: &SourceLocation, byte: usize) -> Opt
     })
 }
 
-pub(crate) fn popover(handle: ReviewHandle, anchor: Signal<Rect>) -> impl View {
+pub(crate) fn popover(handle: ReviewHandle, anchor: Anchor) -> impl View {
     let card = memo(move || {
         handle.definition_revision().get();
         handle.with(|s| s.definition_card().cloned())
     });
     let kept = signal(None::<DefinitionCard>);
-    let placed = signal(Rect::ZERO);
     effect(move || {
         if let Some(card) = card.get() {
             kept.set(Some(card));
         }
     });
-    effect(move || {
-        let anchor = anchor.get();
-        if anchor != Rect::ZERO {
-            placed.set(anchor);
-        }
-    });
     hover_card(
-        move || card.with(Option::is_some) && anchor.get() != Rect::ZERO,
-        placed,
+        move || card.with(Option::is_some) && anchor.bounds() != Rect::ZERO,
+        move || anchor.bounds(),
         move || {
             view! {
                 <div test_id="definition-card" flex col min_w=CARD_MIN_WIDTH max_w=POPOVER_WIDTH overflow_hidden

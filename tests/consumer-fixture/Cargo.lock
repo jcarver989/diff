@@ -963,7 +963,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-client"
-version = "0.10.9"
+version = "0.10.10"
 dependencies = [
  "async-channel",
  "clankerdiff-core",
@@ -996,7 +996,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-core"
-version = "0.10.9"
+version = "0.10.10"
 dependencies = [
  "clankerdiff-fingerprint",
  "clankerdiff-ui-core",
@@ -1027,7 +1027,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-git"
-version = "0.10.9"
+version = "0.10.10"
 dependencies = [
  "clankerdiff-core",
  "tempfile",
@@ -1037,7 +1037,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-lspd"
-version = "0.10.9"
+version = "0.10.10"
 dependencies = [
  "futures",
  "lsp-types",
@@ -1054,7 +1054,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-markdown"
-version = "0.10.9"
+version = "0.10.10"
 dependencies = [
  "clankerdiff-core",
  "clankerdiff-fingerprint",
@@ -1065,7 +1065,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-protocol"
-version = "0.10.9"
+version = "0.10.10"
 dependencies = [
  "async-channel",
  "clankerdiff-core",
@@ -1078,7 +1078,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-ratatui"
-version = "0.10.9"
+version = "0.10.10"
 dependencies = [
  "bitflags 2.13.2",
  "clankerdiff-client",
@@ -1099,7 +1099,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-server"
-version = "0.10.10"
+version = "0.10.11"
 dependencies = [
  "axum",
  "clankerdiff-core",
@@ -1116,7 +1116,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-symbols"
-version = "0.10.9"
+version = "0.10.10"
 dependencies = [
  "clankerdiff-core",
  "rouge-syntax",
@@ -1124,7 +1124,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-ui-core"
-version = "0.10.9"
+version = "0.10.10"
 dependencies = [
  "arborium-theme",
  "clankerdiff-fingerprint",
@@ -1138,7 +1138,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-watch"
-version = "0.10.10"
+version = "0.10.11"
 dependencies = [
  "clankerdiff-core",
  "clankerdiff-fswatch",
@@ -1651,9 +1651,9 @@ dependencies = [
 
 [[package]]
 name = "gloo-net"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6420f887c48417e9e86c6cf61274eb231830cccc100e49613f7952e269a1fe1"
+checksum = "ca0d014b3eb3645bf8e44000afb0ed0faf33b42bec5f463fa9d233b7da45feac"
 dependencies = [
  "futures-channel",
  "futures-core",
@@ -2628,9 +2628,9 @@ dependencies = [
 
 [[package]]
 name = "rouge-markdown"
-version = "0.11.3"
+version = "0.11.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a646d98f163c3d68d17c30e15ad75ac0d88ea86dd9455bba2a5a24678a68e176"
+checksum = "e6fec9aac3f38a253516c8daabf7db202d59a43a5cc7844ae3b95d9ccb9c9abb"
 dependencies = [
  "linkify",
  "pulldown-cmark",
@@ -2641,9 +2641,9 @@ dependencies = [
 
 [[package]]
 name = "rouge-syntax"
-version = "0.9.5"
+version = "0.9.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8c6f8cdb3baecc769072fd745cde932d48d80f305dee9da71b74d0b71d78374b"
+checksum = "c84b66aad82e7c35ec1c4259b6077d3b563b62fe0c6a046418edec172db6453b"
 dependencies = [
  "arborium-asm",
  "arborium-bash",
@@ -2716,9 +2716,9 @@ dependencies = [
 
 [[package]]
 name = "rouge-theme"
-version = "0.10.3"
+version = "0.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4391a5a7f0ef8d51f01398bf246842a96e6dc9472157a8031c7aa43dfb6d0167"
+checksum = "68f4bb82b6701428ae81a9cdab7a4c1ac5bc760035314bb1d69607e138b1d44f"
 dependencies = [
  "serde",
 ]

@@ -11,9 +11,11 @@ use clankerdiff_core::{
 };
 use clankerdiff_symbols::{DefinitionCard, DocumentSyntax, NameLookup};
 use clankerdiff_ui_core::ReviewTheme;
+pub(crate) use overlay::open_until_dismissed;
 use overlay::{Overlay, OverlayKind, PickerCommand};
 use rouge_core::{
-    Align, BuildCx, Key, KeyEvent, Rect, Styled, View, VirtualListHandle, div, dynamic, focus_handle, view,
+    Align, Anchor, BuildCx, Key, KeyEvent, Point, Styled, View, VirtualListHandle, anchor, div, dynamic, focus_handle,
+    view,
 };
 use rouge_reactive::{
     Callback, Memo, ReadSignal, Signal, Stored, Task, batch, effect, memo, signal, spawn, stored, untrack,
@@ -185,8 +187,8 @@ impl ReviewController {
             reveal: signal(None),
             viewport: stored(None),
             picker: stored(None),
-            commit_anchor: signal(Rect::ZERO),
-            base_anchor: signal(Rect::ZERO),
+            commit_anchor: anchor(),
+            base_anchor: anchor(),
             selection: read.select(Self::selection),
             status: read.select(Self::status),
             projection: read.select(|state| state.session.projection_revision()),
@@ -301,8 +303,8 @@ pub struct ReviewHandle {
     reveal: Signal<Option<(usize, Align)>>,
     viewport: Stored<Option<Viewport>>,
     picker: Stored<Option<SearchPickerHandle>>,
-    commit_anchor: Signal<Rect>,
-    base_anchor: Signal<Rect>,
+    commit_anchor: Anchor,
+    base_anchor: Anchor,
     selection: Memo<Selection>,
     status: Memo<ReviewStatus>,
     projection: Memo<u64>,
@@ -366,11 +368,11 @@ impl ReviewHandle {
         self.definition
     }
 
-    pub(crate) const fn commit_anchor(&self) -> Signal<Rect> {
+    pub(crate) const fn commit_anchor(&self) -> Anchor {
         self.commit_anchor
     }
 
-    pub(crate) const fn base_anchor(&self) -> Signal<Rect> {
+    pub(crate) const fn base_anchor(&self) -> Anchor {
         self.base_anchor
     }
 
@@ -462,15 +464,15 @@ impl ReviewHandle {
     fn viewport_anchor(&self) -> Option<(VirtualListHandle, ViewportAnchor, f32)> {
         let list = self.viewport.get()?.diff;
         untrack(|| {
-            let scroll = list.scroll_state().try_get()?;
-            if scroll.viewport.height == 0.0 {
+            let scroll = list.scroll_handle();
+            if scroll.extent().viewport.height == 0.0 {
                 return None;
             }
             let top = list.top_row().get();
             let anchor = self.with(|state| {
                 ViewportAnchor::capture(state.session.presentation(), state.session.visible_range().start + top)
             })?;
-            Some((list, anchor, scroll.offset.y - list.row_top(top)))
+            Some((list, anchor, scroll.offset().y - list.row_top(top)))
         })
     }
 
@@ -504,7 +506,7 @@ impl ReviewHandle {
         self.with(|state| {
             let range = state.session.visible_range();
             if let Some(row) = anchor.resolve(state.session.presentation(), range.clone()) {
-                list.scroll_to_row_offset(row - range.start, offset);
+                list.scroll_to(Point::new(0.0, list.row_top(row - range.start) + offset));
             }
         });
     }
@@ -656,9 +658,9 @@ struct ReviewView<T> {
 impl<T: View, U: FnOnce() -> T + 'static> View for ReviewView<U> {
     fn build(self, cx: &mut BuildCx<'_>) {
         let Self { handle, content } = self;
-        let bounds = signal(Rect::default());
+        let frame = anchor();
         effect(move || {
-            let width = bounds.get().size.width;
+            let width = frame.size().width;
             if width.is_finite() {
                 handle.width.set_if_changed(Some(width));
             }
@@ -681,7 +683,7 @@ impl<T: View, U: FnOnce() -> T + 'static> View for ReviewView<U> {
             }
         });
         view! {
-            <div test_id="diff-viewer" size_full relative focusable track_focus=focus track_bounds=bounds autofocus
+            <div test_id="diff-viewer" size_full relative focusable track_focus=focus anchor=frame autofocus
                  on_action={move |action: &RunCommand| {
                      handle.handle_command(action.0.clone());
                  }}

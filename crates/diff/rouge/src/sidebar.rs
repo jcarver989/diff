@@ -1,12 +1,12 @@
 use crate::{ReviewHandle, ViewerPane, style};
 use clankerdiff_core::{FilesMode, StageState};
 use rouge_core::{
-    Align, Color, Role, RowKey, Styled, Theme, View, VirtualListHandle, div, dynamic, text, view, virtual_list,
+    Align, Color, Role, Styled, Theme, View, VirtualListHandle, VirtualSource, div, dynamic, text, view, virtual_list,
 };
 use rouge_reactive::{Selector, Stored, effect, memo, selector, signal, stored};
 use rouge_widgets::{
-    CODE_FONT, CheckModel, CheckState, IconName, SelectionState, Side, TreeRow, UiStyles, checkbox, muted_text,
-    resizable_panel,
+    CODE_FONT, CheckModel, CheckState, IconName, SelectionState, Side, Slotted, TreeRow, UiStyles, checkbox,
+    muted_text, resizable_panel,
     tokens::{ICON_SIZE_SMALL, ROW_HEIGHT, Space},
     tree_row, vertical_scrollbar,
 };
@@ -28,6 +28,8 @@ pub(crate) fn sidebar(handle: ReviewHandle, list: VirtualListHandle) -> impl Vie
             list.scroll_to_row(row, Align::Visible);
         }
     });
+    let source =
+        (move || count.get()).revised(move |_| (revision.get() << 1) | u64::from(mode.get() == FilesMode::Browse));
     let preferred = handle.sidebar_width();
     let width = signal(preferred.get_untracked());
     effect(move || {
@@ -40,12 +42,10 @@ pub(crate) fn sidebar(handle: ReviewHandle, list: VirtualListHandle) -> impl Vie
                          divider_color={move || if selection.get().pane == ViewerPane::Files { Role::Accent } else { Role::Border }}>
             <div relative size_full flex col overflow_hidden bg=Role::Surface>
                 <div flex_1 min_h=0.0 relative>
-                    <virtual_list count={move || count.get()} row_height=ROW_HEIGHT
-                                  row_identity={move |index| RowKey::new((index, (revision.get(), mode.get())), 0)}
-                                  handle=list size_full let:index>
+                    <virtual_list rows=source row_height=ROW_HEIGHT handle=list size_full let:index>
                         <div px=Space::X1>{row(handle, selected, index)}</div>
                     </virtual_list>
-                    <div absolute right=0.0 top=0.0 bottom=0.0>{vertical_scrollbar(list.scroll_state())}</div>
+                    <div absolute right=0.0 top=0.0 bottom=0.0>{vertical_scrollbar(list.scroll_handle())}</div>
                     <dynamic>{
                         let empty = if mode.get() == FilesMode::Browse { "No repository files" } else { "No changed files" };
                         view! {

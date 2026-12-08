@@ -322,8 +322,8 @@ impl MarkdownHandle {
             MarkdownFocusPane::Document => self.rows.with_untracked(|rows| rows.len()),
             MarkdownFocusPane::Outline => self.with(|s| s.outline().len()),
         };
-        let state = list.scroll_state().get_untracked();
-        let bottom = state.offset.y + state.viewport.height;
+        let scroll = list.scroll_handle();
+        let bottom = scroll.offset().y + scroll.extent().viewport.height;
         let visible = (list.top_row().get_untracked()..count).take_while(|row| list.row_top(*row) < bottom).count();
         isize::try_from(visible.max(1)).unwrap_or(1)
     }
@@ -400,11 +400,11 @@ impl MarkdownHandle {
         }
         if self.command_context().phase != InteractionPhase::Browse
             || modifiers.alt
-            || modifiers.ctrl && !modifiers.command()
+            || modifiers.ctrl && !event.command()
         {
             return None;
         }
-        if modifiers.command() {
+        if event.command() {
             return match character.map(str::to_ascii_lowercase).as_deref() {
                 Some("c") if modifiers.shift => Some(C::CopyReview(self.copy_decision())),
                 Some("t") if modifiers.shift => Some(R::OpenThemePicker.into()),

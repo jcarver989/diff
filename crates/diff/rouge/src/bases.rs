@@ -1,6 +1,6 @@
 use crate::ReviewHandle;
 use clankerdiff_core::{BaseOption, BaseSelection, DiffReviewCommand, InteractionPhase, base_options};
-use rouge_core::{Theme, view};
+use rouge_core::{Styled, Theme, view};
 use rouge_reactive::{Stored, stored};
 use rouge_widgets::{PickerItem, PickerMarker, SearchPicker, SearchPickerEvent, SearchPickerHandle, search_picker};
 

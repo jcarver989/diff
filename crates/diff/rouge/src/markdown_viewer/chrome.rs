@@ -1,11 +1,12 @@
 use super::MarkdownHandle;
+use crate::viewer::open_until_dismissed;
 use clankerdiff_core::ReviewCommand;
 use clankerdiff_markdown::{MarkdownAnchors, MarkdownFocusPane, MarkdownReviewCommand};
-use rouge_core::{Role, RowKey, Styled, Theme, View, component, div, dynamic, text, view, virtual_list};
+use rouge_core::{Role, Styled, Theme, View, VirtualSource, component, div, dynamic, text, view, virtual_list};
 use rouge_widgets::tokens::{HAIRLINE, ROW_HEIGHT, Radius, Space, UNIT};
 use rouge_widgets::{
-    ButtonVariant, CODE_FONT, ControlSize, IconName, ModalSize, SelectionState, Side, UiStyles, button, icon_button,
-    kbd, modal, resizable_panel, tree_row, vertical_scrollbar,
+    ButtonVariant, CODE_FONT, ControlSize, IconName, ModalSize, SelectionState, Side, Slotted, UiStyles, button,
+    icon_button, kbd, modal, resizable_panel, tree_row, vertical_scrollbar,
 };
 use std::path::Path;
 
@@ -135,13 +136,11 @@ pub(super) fn outline(handle: &MarkdownHandle) -> impl View + use<> {
             <div size_full flex col overflow_hidden bg=Role::Surface>
                 <div px=Space::X3 pt=Space::X4 pb=Space::X2><text label muted>"Contents"</text></div>
                 <div flex_1 min_h=0.0 relative pb=Space::X2>
-                    <virtual_list count={move || rows.with(|rows| rows.headings)}
-                                  row_height=ROW_HEIGHT
-                                  row_identity={move |index| RowKey::new(index, revision.get())}
-                                  handle=list size_full let:index>
+                    <virtual_list rows={(move || rows.with(|rows| rows.headings)).revised(move |_| revision.get())}
+                                  row_height=ROW_HEIGHT handle=list size_full let:index>
                         <div px=Space::X1><outline_row handle={&handle} index/></div>
                     </virtual_list>
-                    <div absolute right=0.0 top=0.0 bottom=0.0>{vertical_scrollbar(list.scroll_state())}</div>
+                    <div absolute right=0.0 top=0.0 bottom=0.0>{vertical_scrollbar(list.scroll_handle())}</div>
                 </div>
             </div>
         </resizable_panel>
@@ -220,17 +219,21 @@ pub(super) fn shortcuts(close: impl Fn() + 'static) -> impl View {
         }
     };
     let sections = [("Navigation", NAVIGATION), ("Review", REVIEW), ("Comment editor", DRAFT)];
-    let rows = sections.chunks(2).enumerate().map(|(index, pair)| {
-        view! {
-            <div flex row gap=Space::X6 when:mt=(index > 0, Space::X4)>
-                {..pair.iter().map(|(title, rows)| section(title, rows))}
-            </div>
-        }
-    });
+    let rows = move || {
+        let rows = sections.chunks(2).enumerate().map(|(index, pair)| {
+            view! {
+                <div flex row gap=Space::X6 when:mt=(index > 0, Space::X4)>
+                    {..pair.iter().map(|(title, rows)| section(title, rows))}
+                </div>
+            }
+        });
+        rows.collect::<Vec<_>>()
+    };
+    let open = open_until_dismissed(close);
     view! {
-        <modal test_id="markdown-shortcuts-help" title="Review shortcuts" hint="Esc to close" modal_size=ModalSize::Wide
-               on_dismiss=close>
-            {..rows.collect::<Vec<_>>()}
+        <modal open test_id="markdown-shortcuts-help" title="Review shortcuts" hint="Esc to close"
+               modal_size=ModalSize::Wide>
+            {..rows()}
         </modal>
     }
 }

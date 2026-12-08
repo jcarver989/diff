@@ -9,13 +9,13 @@ use clankerdiff_core::{
 use clankerdiff_markdown::MarkdownDocument;
 use clankerdiff_ui_core::{DiffPalette, ReviewTheme, Rgba};
 use rouge_core::{
-    Align, AnyView, Canvas, Color, Cursor, Div, Measure, Painter, Point, Quad, Rect, Role, RowKey, ScrollLinked, Size,
-    SpanStyle, Styled, TextHit, TextRun, Theme, Underline, View, VirtualListHandle, canvas, div, dynamic, modifiers,
-    pct, px, show, text, view, virtual_list, virtual_list_handle,
+    Align, Anchor, AnyView, Canvas, Color, Cursor, Div, Measure, Painter, Point, Quad, Rect, RectFence, Role, Size,
+    SpanFence, SpanStyle, Styled, TextHit, TextRun, Theme, Underline, View, VirtualListHandle, VirtualSource, anchor,
+    canvas, div, dynamic, modifiers, pct, px, show, text, view, virtual_list, virtual_list_handle,
 };
-use rouge_reactive::{Memo, ReadSignal, Signal, effect, memo, on_cleanup, signal};
+use rouge_reactive::{Memo, ReadSignal, Signal, effect, memo, signal};
 use rouge_widgets::{
-    CODE_WRAP, Icon, IconName, SegmentedControl, UiStyles, empty_state, icon_button, markdown, segment,
+    CODE_WRAP, Icon, IconName, SegmentedControl, Slotted, UiStyles, empty_state, icon_button, markdown, segment,
     segmented_control, syntax_spans,
     tokens::{self, HAIRLINE, Radius, Space},
     typography::CODE,
@@ -83,7 +83,7 @@ fn diff_pane(handle: ReviewHandle, list: VirtualListHandle, files: VirtualListHa
     let wrap = memo(move || status.get().wrap);
     let flow = Flow { wrap, offset: signal(0.0), limit: signal(0.0) };
     let hover: Hover = signal(None);
-    let anchor = signal(Rect::ZERO);
+    let anchor = anchor();
     effect(move || {
         revision.get();
         wrap.get();
@@ -91,20 +91,23 @@ fn diff_pane(handle: ReviewHandle, list: VirtualListHandle, files: VirtualListHa
         flow.limit.set_if_changed(0.0);
     });
     bind_navigation(&handle, list, files, range, visible);
-    let rows = virtual_list(
-        move || range.get().len(),
-        CODE_HEIGHT,
-        move |index| row(&handle, range.get_untracked().start + index, flow, hover, anchor),
-    )
-    .row_identity(move |index| {
-        let revision = revision.get();
-        let index = range.get().start + index;
-        RowKey::new(
-            handle.with(|state| state.session().presentation().row(index).map_or(RowId(0), |row| row.id)),
-            revision,
+    let rows = (move || range.get().len())
+        .keyed(
+            move |index| {
+                let index = range.get().start + index;
+                handle.with(|state| state.session().presentation().row(index).map_or(RowId(0), |row| row.id))
+            },
+            move |id: &RowId| {
+                let range = range.get();
+                let row = handle.with(|state| state.session().presentation().row_with_id(*id))?;
+                range.contains(&row).then(|| row - range.start)
+            },
         )
+        .revised(move |_| (revision.get() << 1) | u64::from(wrap.get()));
+    let rows = virtual_list(rows, CODE_HEIGHT, move |index| {
+        row(&handle, range.get_untracked().start + index, flow, hover, anchor)
     })
-    .measure_rows(move || u64::from(wrap.get()))
+    .measure_rows()
     .track_rows(visible)
     .handle(list)
     .size_full();
@@ -146,7 +149,7 @@ fn diff_pane(handle: ReviewHandle, list: VirtualListHandle, files: VirtualListHa
             <dynamic children=empty/>
             {sticky(handle, list, active, range)}
             {definition_card::popover(handle, anchor)}
-            <div absolute right=0.0 top=0.0 bottom=0.0>{vertical_scrollbar(list.scroll_state())}</div>
+            <div absolute right=0.0 top=0.0 bottom=0.0>{vertical_scrollbar(list.scroll_handle())}</div>
         </div>
     }
 }
@@ -185,7 +188,7 @@ impl Viewport {
         let rows = if pane == ViewerPane::Diff {
             self.visible.with_untracked(Range::len)
         } else {
-            let height = self.files.scroll_state().try_get().map_or(0.0, |state| state.viewport.height);
+            let height = self.files.scroll_handle().extent().viewport.height;
             (height / CODE_HEIGHT).floor() as usize
         };
         isize::try_from(rows.max(1)).unwrap_or(isize::MAX)
@@ -194,11 +197,10 @@ impl Viewport {
     #[expect(clippy::cast_precision_loss, reason = "Scroll requests are a handful of lines")]
     pub(crate) fn scroll(&self, request: ScrollRequest) {
         let list = if request.pane == ViewerPane::Diff { self.diff } else { self.files };
-        let Some(state) = list.scroll_state().try_get() else {
-            return;
-        };
-        let offset = state.offset.y + request.lines as f32 * CODE_HEIGHT;
-        list.scroll_to(state.clamp(Point::new(state.offset.x, offset)));
+        let scroll = list.scroll_handle();
+        let current = scroll.offset();
+        let offset = current.y + request.lines as f32 * CODE_HEIGHT;
+        list.scroll_to(scroll.extent().clamp(Point::new(current.x, offset)));
     }
 }
 
@@ -214,20 +216,22 @@ fn sticky(
         let file = active.get()?;
         let span = handle.with(|state| state.session().presentation().file_range(file))?;
         let start = range.get().start;
-        let link = move || ScrollLinked::Sticky {
-            lo: list.row_top(span.start.saturating_sub(start)),
-            hi: list.row_top(span.end.saturating_sub(start)) - HEADER_HEIGHT,
-        };
+        let push = list.scroll_handle().fenced_memo(move |offset| {
+            let lo = list.row_top(span.start.saturating_sub(start));
+            let hi = (list.row_top(span.end.saturating_sub(start)) - HEADER_HEIGHT).max(lo);
+            let y = offset.y;
+            let fence = if (lo..=hi).contains(&y) { SpanFence::between(lo, hi) } else { SpanFence::between(y, y) };
+            (y.clamp(lo, hi) - y, RectFence::vertical(fence))
+        });
         Some(view! {
-            <div test_id="sticky-file-header" absolute top=0.0 left=0.0 right=0.0
-                 scroll_linked=(list.scroll_state(), link)>
+            <div test_id="sticky-file-header" absolute top=0.0 left=0.0 right=0.0 layer translate_y=push>
                 {header(&handle, file, "sticky-")}
             </div>
         })
     })
 }
 
-fn row(handle: &ReviewHandle, index: usize, flow: Flow, hover: Hover, anchor: Signal<Rect>) -> AnyView {
+fn row(handle: &ReviewHandle, index: usize, flow: Flow, hover: Hover, anchor: Anchor) -> AnyView {
     let Some(row) = handle.with(|s| s.session().presentation().row(index).cloned()) else {
         return div().into_any();
     };
@@ -306,17 +310,10 @@ impl Column {
     }
 }
 
-fn line(
-    handle: &ReviewHandle,
-    index: usize,
-    row: &PresentedRow,
-    flow: Flow,
-    hover: Hover,
-    anchor: Signal<Rect>,
-) -> Div {
+fn line(handle: &ReviewHandle, index: usize, row: &PresentedRow, flow: Flow, hover: Hover, card: Anchor) -> Div {
     let handle = *handle;
     let columns = Column::all(&handle, row);
-    let size = signal(Size::ZERO);
+    let frame = anchor();
     let overflow = signal(0.0_f32);
     effect(move || {
         let width = overflow.get();
@@ -325,13 +322,14 @@ fn line(
         }
     });
     let code_height = Rc::new(Cell::new(0.0_f32));
-    let painted = painted(&handle, index, row.clone(), &columns, flow, code_height.clone(), anchor)
+    let painted = painted(&handle, index, row.clone(), &columns, flow, code_height.clone(), card)
         .track_overflow(overflow)
         .on_text_hover({
             let columns = columns.clone();
             let hovered = signal(None::<Range<usize>>);
             let last = Cell::new(None::<TextHit>);
-            move |hit, modifiers| {
+            move |hit| {
+                let modifiers = modifiers().get_untracked();
                 let hit = hit.filter(|hit| Column::location(&columns, *hit).is_some());
                 if let Some(previous) = last.replace(hit).filter(|previous| Some(previous.tag) != hit.map(|h| h.tag))
                     && let Some(location) = Column::location(&columns, previous)
@@ -347,10 +345,11 @@ fn line(
         })
         .on_text_click({
             let columns = columns.clone();
-            move |hit, modifiers| {
+            move |hit| {
                 if let Some(hit) = hit
                     && let Some(location) = Column::location(&columns, hit)
                 {
+                    let modifiers = modifiers().get_untracked();
                     definition_card::click(&handle, index, &location, hit, modifiers);
                 }
             }
@@ -362,7 +361,7 @@ fn line(
                     if definition_card::links(event.modifiers) {
                         return;
                     }
-                    let width = size.get_untracked().width;
+                    let width = frame.size().width;
                     if let Some(column) =
                         Column::at(&columns, width, event.local().x).filter(|column| column.cell.is_some())
                     {
@@ -374,11 +373,11 @@ fn line(
         .w_full();
     let pointer = columns.clone();
     view! {
-        <div test_id={format!("diff-row-{index}")} layer flex col min_h=CODE_HEIGHT relative track_size=size
+        <div test_id={format!("diff-row-{index}")} layer flex col min_h=CODE_HEIGHT relative anchor=frame
              on_pointer_move={move |event| {
                  let point = event.local();
                  let target = (point.y < code_height.get())
-                     .then(|| Column::at(&pointer, size.get_untracked().width, point.x))
+                     .then(|| Column::at(&pointer, frame.size().width, point.x))
                      .flatten()
                      .filter(|column| column.anchor.is_some())
                      .map(|column| (index, column.side));
@@ -553,7 +552,7 @@ fn painted(
     columns: &Rc<[Column]>,
     flow: Flow,
     code_height: Rc<Cell<f32>>,
-    anchor: Signal<Rect>,
+    anchor: Anchor,
 ) -> Canvas {
     let theme = Theme::current();
     let selection = handle.selection();
@@ -591,20 +590,10 @@ fn painted(
         }
     });
     let measured = columns.clone();
-    let anchored = Rc::new(Cell::new(false));
-    on_cleanup({
-        let anchored = anchored.clone();
-        move || {
-            if anchored.get() {
-                anchor.set(Rect::ZERO);
-            }
-        }
-    });
     canvas(move |painter| {
         let colors = theme.get();
         let selected = selected.get();
         let styled = styled.get();
-        anchored.set(styled.iter().any(|styling| styling.card.is_some()));
         let wrap = flow.wrap.get();
         let offset = if wrap { 0.0 } else { flow.offset.get() };
         let size = painter.size();
@@ -645,7 +634,7 @@ fn paint_line(
     geometry: Geometry,
     ink: Ink,
     fill: impl Fn(&Column, &PresentedCell) -> Fill,
-    anchor: Signal<Rect>,
+    anchor: Anchor,
 ) {
     let bounds = painter.size();
     if bounds.width <= 0.0 || bounds.height <= 0.0 {

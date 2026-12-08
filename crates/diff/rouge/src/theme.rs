@@ -1,5 +1,5 @@
 use clankerdiff_ui_core::{Appearance, ReviewTheme, TerminalPalette, ThemeChoice, ThemePreference, ThemeSelection};
-use rouge_core::{Theme, View, appearance, component, view};
+use rouge_core::{Styled, Theme, View, appearance, component, view};
 use rouge_reactive::{ReadSignal, Signal, batch, expect_context, provide_context, signal};
 use rouge_widgets::{
     Material, PickerItem, SearchPicker, SearchPickerEvent, SearchPickerHandle, backdrop, key_hints, search_picker,
@@ -122,9 +122,7 @@ pub fn theme_picker_view(
 #[must_use]
 #[component]
 pub fn theme_picker_overlay(#[prop(into)] id: String, handle: SearchPickerHandle) -> impl View {
-    view! {
-        <backdrop test_id="theme-picker-backdrop" on_dismiss={move || handle.dismiss()}>
-            <theme_picker_view id handle/>
-        </backdrop>
-    }
+    backdrop(|| true, move || view! { <theme_picker_view id={id.clone()} handle/> })
+        .test_id("theme-picker-backdrop")
+        .on_dismiss(move || handle.dismiss())
 }

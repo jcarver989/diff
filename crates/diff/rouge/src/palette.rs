@@ -1,6 +1,6 @@
 use crate::{ReviewHandle, shortcut_label};
 use clankerdiff_core::{CommandContext, InteractionPhase, palette_commands};
-use rouge_core::view;
+use rouge_core::{Styled, view};
 use rouge_widgets::{PickerItem, SearchPicker, SearchPickerEvent, SearchPickerHandle, search_picker};
 
 pub(crate) fn help_picker(handle: &ReviewHandle) -> (SearchPickerHandle, SearchPicker) {

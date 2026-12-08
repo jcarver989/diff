@@ -3,11 +3,11 @@ use clankerdiff_core::{
     BaseHealth, ControlKind, DiffReviewCommand as C, FilesMode, PageLabel, ReviewCommand, Toolbar, ToolbarControl,
     ViewMode, tooltip,
 };
-use rouge_core::{AnyView, Div, Rect, Role, Styled, Theme, View, div, dynamic, px, text, view};
+use rouge_core::{AnyView, Div, Role, Styled, Theme, View, anchor, div, dynamic, px, text, view};
 use rouge_reactive::{memo, signal, use_context};
 use rouge_widgets::{
-    ButtonVariant, CODE_FONT, ControlSize, Icon, IconName, InterfaceSize, NoticeTone, Separator, SizeAction, UiStyles,
-    button, icon_button, list_row, notification, segment, segmented_control, separator, spinner,
+    ButtonVariant, CODE_FONT, ControlSize, Icon, IconName, InterfaceSize, NoticeTone, Separator, SizeAction, Slotted,
+    UiStyles, button, icon_button, list_row, notification, segment, segmented_control, separator, spinner,
     tokens::{self, HAIRLINE, Space},
 };
 use rouge_widgets::{Hint, popover};
@@ -50,13 +50,13 @@ pub(crate) fn toolbar(handle: &ReviewHandle) -> impl View {
     let revision = handle.presentation_revision();
     let selection = handle.selection();
     let sidebar = handle.sidebar_width();
-    let bounds = signal(Rect::ZERO);
+    let frame = anchor();
     let model = memo({
         move || {
             let status = status.get();
             revision.get();
             let pane = selection.get().pane;
-            let width = bounds.get().size.width;
+            let width = frame.size().width;
             let beside = width - sidebar.get();
             let split = !status.sidebar_collapsed && beside >= MIN_SPLIT_TOOLBAR_WIDTH;
             let room = if split { beside } else { width };
@@ -93,7 +93,7 @@ pub(crate) fn toolbar(handle: &ReviewHandle) -> impl View {
         }
     });
     view! {
-        <div test_id="diff-toolbar" relative flex col flex_none track_bounds=bounds bg=Role::Chrome>
+        <div test_id="diff-toolbar" relative flex col flex_none anchor=frame bg=Role::Chrome>
             <dynamic>{bar(&handle, &model.get())}</dynamic>
             <div absolute left=0.0 right=0.0 bottom=0.0 h=HAIRLINE bg=Role::Border pass_through/>
         </div>
@@ -238,7 +238,7 @@ fn base(handle: &ReviewHandle, model: &Model) -> Option<Div> {
     };
     Some(view! {
         <div test_id="review-base" flex_none h_full px=Space::X1 flex row
-             items_center rounded=tokens::Radius::Control bg=Role::Surface track_bounds=handle.base_anchor()>
+             items_center rounded=tokens::Radius::Control bg=Role::Surface anchor=handle.base_anchor()>
             {trigger.tooltip(base.control.tooltip.clone()).min_w(0.0)}
         </div>
     })
@@ -251,7 +251,7 @@ fn stepper(handle: &ReviewHandle, model: &Model) -> Option<Div> {
     Some(view! {
         <div test_id="commit-stepper" flex_grow=0.0 flex_shrink=1.0 w=MAX_STEPPER_WIDTH min_w=MIN_STEPPER_WIDTH h_full
              px=Space::X1 flex row items_center gap=Space::X1 rounded=tokens::Radius::Control bg=Role::Surface
-             track_bounds=handle.commit_anchor()>
+             anchor=handle.commit_anchor()>
             {control(handle, model, previous, Some(tokens::ICON_SIZE_SMALL))}
             {commit_trigger(handle, model, label, choose)}
             {control(handle, model, next, Some(tokens::ICON_SIZE_SMALL))}

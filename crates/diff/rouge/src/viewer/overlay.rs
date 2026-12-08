@@ -3,9 +3,9 @@ use crate::theme::{ThemePickerEvent, theme_picker, theme_picker_overlay};
 use crate::{bases::base_picker, commits::commit_picker, palette::help_picker};
 use clankerdiff_core::{DiffReviewCommand, FileStatus, InteractionPhase, RepoPath, RepositoryAction, ReviewCommand};
 use clankerdiff_ui_core::ThemeChoice;
-use rouge_core::{AnyView, Key, Modifiers, View, div, editable, text, view};
-use rouge_reactive::{batch, on_cleanup, signal};
-use rouge_widgets::{ButtonVariant, SearchPickerHandle, action_bar, backdrop, button, field, modal};
+use rouge_core::{AnyView, Key, Modifiers, Styled, View, div, editable, text, view};
+use rouge_reactive::{Signal, batch, effect, on_cleanup, signal};
+use rouge_widgets::{ButtonVariant, SearchPickerHandle, Slotted, action_bar, backdrop, button, field, modal};
 use std::{cell::Cell, rc::Rc};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -133,19 +133,27 @@ pub(super) fn view(handle: &ReviewHandle, kind: OverlayKind) -> AnyView {
     match kind {
         OverlayKind::None | OverlayKind::Draft => ().into_any(),
         OverlayKind::Help => {
-            let (picker, palette) = help_picker(&handle);
-            handle.picker.set(Some(picker));
-            view! { <backdrop test_id="command-palette-backdrop" align_top on_dismiss=cancel>{palette}</backdrop> }
-                .into_any()
+            let palette = move || {
+                let (picker, palette) = help_picker(&handle);
+                handle.picker.set(Some(picker));
+                palette
+            };
+            backdrop(|| true, palette).test_id("command-palette-backdrop").align_top().on_dismiss(cancel).into_any()
         }
         OverlayKind::Commits | OverlayKind::Bases => {
-            let ((picker, content), anchor, id) = if kind == OverlayKind::Bases {
-                (base_picker(&handle, handle.picker), handle.base_anchor(), "base-picker-backdrop")
+            let bases = kind == OverlayKind::Bases;
+            let (anchor, id) = if bases {
+                (handle.base_anchor(), "base-picker-backdrop")
             } else {
-                (commit_picker(&handle), handle.commit_anchor(), "commit-picker-backdrop")
+                (handle.commit_anchor(), "commit-picker-backdrop")
             };
-            handle.picker.set(Some(picker));
-            view! { <backdrop test_id=id anchor_below=anchor on_dismiss=cancel>{content}</backdrop> }.into_any()
+            let content = move || {
+                let (picker, content) =
+                    if bases { base_picker(&handle, handle.picker) } else { commit_picker(&handle) };
+                handle.picker.set(Some(picker));
+                content
+            };
+            backdrop(|| true, content).test_id(id).anchor_below(anchor).on_dismiss(cancel).into_any()
         }
         OverlayKind::Themes => {
             let original = handle.theme.get_untracked();
@@ -174,8 +182,9 @@ pub(super) fn view(handle: &ReviewHandle, kind: OverlayKind) -> AnyView {
         OverlayKind::Commit => {
             let value = signal(String::new());
             let status = handle.status();
+            let open = open_until_dismissed(cancel);
             view! {
-                <modal test_id="commit-prompt" title="Commit staged changes" on_dismiss=cancel>
+                <modal open test_id="commit-prompt" title="Commit staged changes">
                     <field label="Message" test_id="commit-field" error={move || status.get().repository_error}>
                         <editable value test_id="commit-message" autofocus multiline min_rows=3 max_rows=12
                                   submit_on_enter=true
@@ -207,8 +216,9 @@ fn discard_prompt(handle: &ReviewHandle) -> impl View + use<> {
     let confirm = move || {
         handle.confirm_repository(None);
     };
+    let open = open_until_dismissed(cancel);
     view! {
-        <modal test_id="discard-prompt" title="Discard changes?" on_dismiss=cancel>
+        <modal open test_id="discard-prompt" title="Discard changes?">
             <div focusable autofocus tab_index=-1
                  on_key_down={move |event| {
                      if event.modifiers != Modifiers::NONE {
@@ -235,4 +245,14 @@ fn discard_prompt(handle: &ReviewHandle) -> impl View + use<> {
             </div>
         </modal>
     }
+}
+
+pub(crate) fn open_until_dismissed(on_dismiss: impl Fn() + 'static) -> Signal<bool> {
+    let open = signal(true);
+    effect(move || {
+        if !open.get() {
+            on_dismiss();
+        }
+    });
+    open
 }
