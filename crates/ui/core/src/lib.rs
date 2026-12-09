@@ -177,19 +177,25 @@ const SAGE_UI: UiPalette = UiPalette {
     chrome: Rgba::new(3, 4, 4, 255),
     elevated: Rgba::new(37, 42, 38, 255),
     input: Rgba::new(9, 12, 11, 255),
+    sunken: Rgba::new(3, 4, 4, 255),
     text: Rgba::new(212, 221, 214, 255),
     text_secondary: Rgba::new(156, 165, 160, 255),
     text_muted: Rgba::new(92, 112, 104, 255),
     border: Rgba::new(70, 78, 78, 255),
     border_subtle: Rgba::new(37, 45, 44, 255),
     accent: Rgba::new(143, 188, 176, 255),
+    accent_hover: Rgba::new(150, 191, 180, 255),
+    accent_tint: Rgba::new(143, 188, 176, 31),
     accent_foreground: Rgba::new(0, 0, 0, 255),
+    accent_ink: Rgba::new(143, 188, 176, 255),
     info: Rgba::new(130, 177, 204, 255),
     positive: Rgba::new(167, 192, 128, 255),
     warning: Rgba::new(216, 181, 106, 255),
     destructive: Rgba::new(230, 126, 128, 255),
     destructive_foreground: Rgba::new(0, 0, 0, 255),
     scrim: Rgba::new(13, 17, 16, 184),
+    glass: Rgba::new(37, 42, 38, 255),
+    deep: Rgba::new(13, 17, 16, 255),
 };
 
 impl ReviewTheme {
@@ -252,7 +258,7 @@ impl ReviewTheme {
     pub fn revision(&self) -> Fingerprint {
         let diff = self.diff.colors().map(ui::bytes);
         let markdown = ui::markdown_colors(&self.markdown).map(ui::bytes);
-        let ui = ui::colors(&self.ui).map(ui::bytes);
+        let ui: Vec<_> = ui::colors(self.ui).into_iter().map(ui::bytes).collect();
         Fingerprint::of(
             std::iter::once(syntax_revision(&self.captures).as_bytes().as_slice())
                 .chain(diff.iter().map(<[u8; 4]>::as_slice))

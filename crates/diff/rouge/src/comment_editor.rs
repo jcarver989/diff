@@ -60,5 +60,5 @@ pub(crate) fn composer(
             </div>
         </div>
     };
-    if editing { editor.bg(Role::Surface) } else { editor.material(Material::Glass) }
+    if editing { editor.bg(Role::Surface) } else { editor.material(Material::SeaGlass) }
 }

@@ -12,26 +12,42 @@ struct UiPaletteDocument {
     chrome: Option<Rgba>,
     elevated: Option<Rgba>,
     input: Option<Rgba>,
+    sunken: Option<Rgba>,
     text: Rgba,
     text_secondary: Rgba,
     text_muted: Rgba,
     border: Rgba,
     border_subtle: Option<Rgba>,
     accent: Rgba,
+    accent_hover: Option<Rgba>,
+    accent_tint: Option<Rgba>,
     accent_foreground: Rgba,
+    accent_ink: Option<Rgba>,
     info: Rgba,
     positive: Rgba,
     warning: Rgba,
     destructive: Rgba,
     destructive_foreground: Rgba,
     scrim: Rgba,
+    glass: Option<Rgba>,
+    deep: Option<Rgba>,
 }
 
 impl From<UiPaletteDocument> for UiPalette {
     fn from(document: UiPaletteDocument) -> Self {
+        let chrome = document.chrome.unwrap_or(document.surface);
+        let elevated = document.elevated.unwrap_or_else(|| document.surface_hover.mix(document.canvas, 128));
+        let Rgba { r, g, b, .. } = document.accent;
+        let deep = Rgba { a: u8::MAX, ..document.scrim };
         Self {
-            chrome: document.chrome.unwrap_or(document.surface),
-            elevated: document.elevated.unwrap_or_else(|| document.surface_hover.mix(document.canvas, 128)),
+            chrome,
+            elevated,
+            sunken: document.sunken.unwrap_or(chrome),
+            accent_hover: document.accent_hover.unwrap_or_else(|| document.accent.mix(document.text, 230)),
+            accent_tint: document.accent_tint.unwrap_or(Rgba::new(r, g, b, 31)),
+            accent_ink: document.accent_ink.unwrap_or(document.accent),
+            glass: document.glass.unwrap_or(elevated),
+            deep: document.deep.unwrap_or(deep),
             input: document.input.unwrap_or(document.canvas),
             border_subtle: document.border_subtle.unwrap_or_else(|| document.border.mix(document.canvas, 128)),
             canvas: document.canvas,
@@ -58,29 +74,11 @@ pub(crate) fn palette<'de, D: Deserializer<'de>>(deserializer: D) -> Result<UiPa
     UiPaletteDocument::deserialize(deserializer).map(UiPalette::from)
 }
 
-pub(crate) const fn colors(ui: &UiPalette) -> [Rgba; 20] {
-    [
-        ui.canvas,
-        ui.surface,
-        ui.surface_hover,
-        ui.surface_selected,
-        ui.chrome,
-        ui.elevated,
-        ui.input,
-        ui.text,
-        ui.text_secondary,
-        ui.text_muted,
-        ui.border,
-        ui.border_subtle,
-        ui.accent,
-        ui.accent_foreground,
-        ui.info,
-        ui.positive,
-        ui.warning,
-        ui.destructive,
-        ui.destructive_foreground,
-        ui.scrim,
-    ]
+/// Every role of the palette, in the order `UiPalette` declares them.
+pub(crate) fn colors(ui: UiPalette) -> Vec<Rgba> {
+    let mut colors = Vec::new();
+    ui.map(|color| colors.push(color));
+    colors
 }
 
 pub(crate) const fn markdown_colors(markdown: &MarkdownPalette) -> [Rgba; 7] {
