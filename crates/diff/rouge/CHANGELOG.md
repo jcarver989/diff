@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.13](https://github.com/jcarver989/diff/compare/clankerdiff-rouge-v0.10.12...clankerdiff-rouge-v0.10.13) - 2026-12-09
+
+### Fixed
+
+- *(rouge)* Keep file marks readable on a selected row
+
+### Other
+
+- *(deps)* upgrade Rouge crates
+
 ## [0.10.12](https://github.com/jcarver989/diff/compare/clankerdiff-rouge-v0.10.11...clankerdiff-rouge-v0.10.12) - 2026-12-09
 
 ### Other
