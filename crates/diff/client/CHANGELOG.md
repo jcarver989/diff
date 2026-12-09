@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.12](https://github.com/jcarver989/diff/compare/clankerdiff-client-v0.10.11...clankerdiff-client-v0.10.12) - 2026-12-09
+
+### Other
+
+- updated the following local packages: clankerdiff-core, clankerdiff-protocol
+
 ## [0.10.11](https://github.com/jcarver989/diff/compare/clankerdiff-client-v0.10.10...clankerdiff-client-v0.10.11) - 2026-12-08
 
 ### Other
