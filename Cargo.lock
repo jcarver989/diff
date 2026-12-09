@@ -1550,7 +1550,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-cli"
-version = "0.10.13"
+version = "0.10.14"
 dependencies = [
  "clankerdiff-client",
  "clankerdiff-core",
@@ -1577,7 +1577,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-client"
-version = "0.10.12"
+version = "0.10.13"
 dependencies = [
  "async-channel",
  "clankerdiff-core",
@@ -1587,7 +1587,7 @@ dependencies = [
  "gloo-timers",
  "http",
  "js-sys",
- "rand 0.10.4",
+ "rand 0.10.5",
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite 0.30.0",
@@ -1596,7 +1596,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-core"
-version = "0.10.12"
+version = "0.10.13"
 dependencies = [
  "clankerdiff-fingerprint",
  "clankerdiff-ui-core",
@@ -1652,7 +1652,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-git"
-version = "0.10.12"
+version = "0.10.13"
 dependencies = [
  "clankerdiff-core",
  "clankerdiff-git",
@@ -1688,7 +1688,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-markdown"
-version = "0.10.12"
+version = "0.10.13"
 dependencies = [
  "clankerdiff-core",
  "clankerdiff-fingerprint",
@@ -1700,7 +1700,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-protocol"
-version = "0.10.12"
+version = "0.10.13"
 dependencies = [
  "async-channel",
  "clankerdiff-core",
@@ -1713,7 +1713,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-ratatui"
-version = "0.10.12"
+version = "0.10.13"
 dependencies = [
  "bitflags 2.13.2",
  "clankerdiff-client",
@@ -1749,7 +1749,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-rouge"
-version = "0.10.12"
+version = "0.10.13"
 dependencies = [
  "clankerdiff-client",
  "clankerdiff-core",
@@ -1765,7 +1765,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-server"
-version = "0.10.13"
+version = "0.10.14"
 dependencies = [
  "async-channel",
  "axum",
@@ -1785,7 +1785,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-symbols"
-version = "0.10.12"
+version = "0.10.13"
 dependencies = [
  "clankerdiff-core",
  "rouge-syntax",
@@ -1793,7 +1793,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-ui-core"
-version = "0.10.12"
+version = "0.10.13"
 dependencies = [
  "arborium-theme",
  "clankerdiff-fingerprint",
@@ -1807,7 +1807,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-watch"
-version = "0.10.13"
+version = "0.10.14"
 dependencies = [
  "clankerdiff-core",
  "clankerdiff-fswatch",
@@ -4784,9 +4784,9 @@ dependencies = [
 
 [[package]]
 name = "rand"
-version = "0.10.4"
+version = "0.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11"
+checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
 dependencies = [
  "chacha20",
  "getrandom 0.4.4",
@@ -6297,7 +6297,7 @@ dependencies = [
  "http",
  "httparse",
  "log",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rustls",
  "rustls-pki-types",
  "sha1 0.11.0",
