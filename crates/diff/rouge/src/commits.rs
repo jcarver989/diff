@@ -1,7 +1,7 @@
 use crate::{ReviewHandle, style};
 use clankerdiff_core::{CommitKind, CommitPage, DiffReviewCommand, InteractionPhase, LineStat};
 use clankerdiff_ui_core::ReviewTheme;
-use rouge_core::{Color, Div, Palette, Role, Styled, Theme, View, div, pct, px, scroll, text, view};
+use rouge_core::{Color, Div, Ink, Palette, Styled, Theme, View, div, pct, px, scroll, text, view};
 use rouge_reactive::ReadSignal;
 use rouge_widgets::{
     CODE_FONT, Icon, IconName, PickerItem, PickerMarker, SearchPicker, SearchPickerEvent, SearchPickerHandle, UiStyles,
@@ -124,7 +124,7 @@ fn facts(page: &CommitPage, palette: ReadSignal<ReviewTheme>) -> Div {
     let fact = move |icon: IconName, label: String, code: bool| {
         view! {
             <div flex row items_center gap=Space::X2>
-                {Icon::new(icon, Role::TextMuted).size(tokens::ICON_SIZE_SMALL)}
+                {Icon::new(icon, Ink::Muted).size(tokens::ICON_SIZE_SMALL)}
                 <text small secondary no_wrap when:font=(code, CODE_FONT)>{label}</text>
             </div>
         }
@@ -135,7 +135,7 @@ fn facts(page: &CommitPage, palette: ReadSignal<ReviewTheme>) -> Div {
     };
     view! {
         <div test_id="commit-preview-facts" flex_none mx=PREVIEW_PADDING_X pt=PREVIEW_GAP pb=PREVIEW_PADDING_BOTTOM
-             border_t=HAIRLINE border_color=Role::BorderSubtle flex col gap=FACTS_GAP>
+             border_t=HAIRLINE border_color=Ink::BorderSubtle flex col gap=FACTS_GAP>
             <div flex row flex_wrap items_center gap=Space::X3>
                 {commit}
                 {page.title.pull_request.map(|number| fact(IconName::GitPullRequest, format!("#{number}"), false))}

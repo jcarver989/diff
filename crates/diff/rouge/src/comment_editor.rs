@@ -1,5 +1,7 @@
 use crate::ReviewHandle;
-use rouge_core::{Cursor, Div, FocusHandle, Role, Styled, Theme, div, dynamic, editable, focus_handle, text, view};
+use rouge_core::{
+    Cursor, Div, FocusHandle, Ground, Ink, Styled, Theme, div, dynamic, editable, focus_handle, text, view,
+};
 use rouge_reactive::{Callback, Memo, effect, memo, provide_context, signal, use_context};
 use rouge_widgets::{
     ButtonVariant, ControlSize, Material, MaterialExt, UiStyles, button,
@@ -44,9 +46,9 @@ pub(crate) fn composer(
             {title.map(|title| view! { <text body_strong primary>{title}</text> })}
             <div min_h=Space::X24 w_full p={Space::X3.px() - HAIRLINE} rounded=Radius::Inner border=HAIRLINE
                  border_color={move || { let c = theme.get(); if focus.is_focused() { c.accent } else { c.border } }}
-                 bg=Role::Canvas cursor=Cursor::Text>
+                 bg=Ground::Canvas cursor=Cursor::Text>
                 <editable value test_id="comment-editor" when:autofocus=autofocus track_focus=focus multiline
-                          min_rows=3 max_rows=12 typography=BODY color=Role::Text w_full
+                          min_rows=3 max_rows=12 typography=BODY color=Ink::Text w_full
                           submit_on_enter=true on_submit={move |body| submit.call(body.to_owned())}/>
             </div>
             <div w_full flex row justify_end items_center gap=Space::X2>
@@ -60,5 +62,5 @@ pub(crate) fn composer(
             </div>
         </div>
     };
-    if editing { editor.bg(Role::Surface) } else { editor.material(Material::SeaGlass) }
+    if editing { editor.bg(Ground::Surface) } else { editor.material(Material::SeaGlass) }
 }

@@ -3,7 +3,7 @@ use clankerdiff_core::{
     BaseHealth, ControlKind, DiffReviewCommand as C, FilesMode, PageLabel, ReviewCommand, Toolbar, ToolbarControl,
     ViewMode, tooltip,
 };
-use rouge_core::{AnyView, Div, Role, Styled, Theme, View, anchor, div, dynamic, px, text, view};
+use rouge_core::{AnyView, Div, Ground, Ink, Styled, Theme, View, anchor, div, dynamic, px, text, view};
 use rouge_reactive::{memo, signal, use_context};
 use rouge_widgets::{
     ButtonVariant, CODE_FONT, ControlSize, Icon, IconName, InterfaceSize, NoticeTone, Separator, SizeAction, Slotted,
@@ -93,9 +93,9 @@ pub(crate) fn toolbar(handle: &ReviewHandle) -> impl View {
         }
     });
     view! {
-        <div test_id="diff-toolbar" relative flex col flex_none anchor=frame bg=Role::Chrome>
+        <div test_id="diff-toolbar" relative flex col flex_none anchor=frame bg=Ground::Chrome>
             <dynamic>{bar(&handle, &model.get())}</dynamic>
-            <div absolute left=0.0 right=0.0 bottom=0.0 h=HAIRLINE bg=Role::Border pass_through/>
+            <div absolute left=0.0 right=0.0 bottom=0.0 h=HAIRLINE bg=Ink::Border pass_through/>
         </div>
     }
 }
@@ -107,7 +107,7 @@ fn bar(handle: &ReviewHandle, model: &Model) -> Div {
     let files = model.split.then(|| {
         view! {
             <div test_id="toolbar-files" flex_none w={move || px(sidebar.get())} h_full px=Space::X2 flex row
-                 items_center gap=Space::X1 bg=Role::Surface border_r=HAIRLINE
+                 items_center gap=Space::X1 bg=Ground::Surface border_r=HAIRLINE
                  border_color={move || { let c = theme.get(); if focused { c.accent } else { c.border } }}>
                 {..files_controls(handle, model)}
             </div>
@@ -223,7 +223,7 @@ fn base(handle: &ReviewHandle, model: &Model) -> Option<Div> {
     let trigger = view! {
         <list_row test_id="choose-base" min_w=0.0
                   on_click=run(handle, &base.control)>
-            {Icon::new(IconName::GitBranch, Role::TextMuted).size(tokens::ICON_SIZE_SMALL)}
+            {Icon::new(IconName::GitBranch, Ink::Muted).size(tokens::ICON_SIZE_SMALL)}
             <text small no_wrap muted>"since"</text>
             <div test_id="base-label" flex_none max_w=MAX_BASE_LABEL_WIDTH overflow_hidden>
                 <text small truncate font=CODE_FONT
@@ -233,12 +233,12 @@ fn base(handle: &ReviewHandle, model: &Model) -> Option<Div> {
             </div>
             {flag}
             <div test_id="base-mode" flex_none><text small no_wrap muted>{mode}</text></div>
-            {Icon::new(IconName::ChevronDown, Role::TextMuted).size(tokens::ICON_SIZE_SMALL)}
+            {Icon::new(IconName::ChevronDown, Ink::Muted).size(tokens::ICON_SIZE_SMALL)}
         </list_row>
     };
     Some(view! {
         <div test_id="review-base" flex_none h_full px=Space::X1 flex row
-             items_center rounded=tokens::Radius::Control bg=Role::Surface anchor=handle.base_anchor()>
+             items_center rounded=tokens::Radius::Control bg=Ground::Surface anchor=handle.base_anchor()>
             {trigger.tooltip(base.control.tooltip.clone()).min_w(0.0)}
         </div>
     })
@@ -250,7 +250,7 @@ fn stepper(handle: &ReviewHandle, model: &Model) -> Option<Div> {
     };
     Some(view! {
         <div test_id="commit-stepper" flex_grow=0.0 flex_shrink=1.0 w=MAX_STEPPER_WIDTH min_w=MIN_STEPPER_WIDTH h_full
-             px=Space::X1 flex row items_center gap=Space::X1 rounded=tokens::Radius::Control bg=Role::Surface
+             px=Space::X1 flex row items_center gap=Space::X1 rounded=tokens::Radius::Control bg=Ground::Surface
              anchor=handle.commit_anchor()>
             {control(handle, model, previous, Some(tokens::ICON_SIZE_SMALL))}
             {commit_trigger(handle, model, label, choose)}
@@ -290,7 +290,7 @@ fn commit_trigger(handle: &ReviewHandle, model: &Model, label: &PageLabel, choos
             <div flex_1/>
             <div flex_none flex row items_center gap=Space::X2>
                 {position}
-                {Icon::new(IconName::ChevronDown, Role::TextMuted).size(tokens::ICON_SIZE_SMALL)}
+                {Icon::new(IconName::ChevronDown, Ink::Muted).size(tokens::ICON_SIZE_SMALL)}
             </div>
         </list_row>
     };
@@ -375,7 +375,7 @@ fn size_menu() -> Option<AnyView> {
 }
 
 fn divider() -> Separator {
-    view! { <separator vertical h=tokens::ICON_SIZE mx=Space::X1 border_color=Role::BorderSubtle/> }
+    view! { <separator vertical h=tokens::ICON_SIZE mx=Space::X1 border_color=Ink::BorderSubtle/> }
 }
 
 fn run(handle: &ReviewHandle, item: &ToolbarControl) -> impl Fn() + Clone + 'static {

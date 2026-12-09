@@ -1,7 +1,8 @@
 use crate::{ReviewHandle, ViewerPane, style};
 use clankerdiff_core::{FilesMode, StageState};
 use rouge_core::{
-    Align, Color, Role, Styled, Theme, View, VirtualListHandle, VirtualSource, div, dynamic, text, view, virtual_list,
+    Align, Color, Ground, Ink, Styled, Theme, View, VirtualListHandle, VirtualSource, div, dynamic, text, view,
+    virtual_list,
 };
 use rouge_reactive::{Selector, Stored, effect, memo, selector, signal, stored};
 use rouge_widgets::{
@@ -39,8 +40,8 @@ pub(crate) fn sidebar(handle: ReviewHandle, list: VirtualListHandle) -> impl Vie
         <resizable_panel test_id="files-panel" edge=Side::Left size=width min_size=0.0 max_size=960.0
                          on_resize={move |width: f32| handle.resize_sidebar(Some(width))}
                          on_reset={move || handle.resize_sidebar(None)}
-                         divider_color={move || if selection.get().pane == ViewerPane::Files { Role::Accent } else { Role::Border }}>
-            <div relative size_full flex col overflow_hidden bg=Role::Surface>
+                         divider_color={move || if selection.get().pane == ViewerPane::Files { Ink::Accent } else { Ink::Border }}>
+            <div relative size_full flex col overflow_hidden bg=Ground::Surface>
                 <div flex_1 min_h=0.0 relative>
                     <virtual_list rows=source row_height=ROW_HEIGHT handle=list size_full let:index>
                         <div px=Space::X1>{row(handle, selected, index)}</div>

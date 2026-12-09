@@ -2,7 +2,7 @@ use super::MarkdownHandle;
 use crate::viewer::open_until_dismissed;
 use clankerdiff_core::ReviewCommand;
 use clankerdiff_markdown::{MarkdownAnchors, MarkdownFocusPane, MarkdownReviewCommand};
-use rouge_core::{Role, Styled, Theme, View, VirtualSource, component, div, dynamic, text, view, virtual_list};
+use rouge_core::{Ground, Ink, Styled, Theme, View, VirtualSource, component, div, dynamic, text, view, virtual_list};
 use rouge_widgets::tokens::{HAIRLINE, ROW_HEIGHT, Radius, Space, UNIT};
 use rouge_widgets::{
     ButtonVariant, CODE_FONT, ControlSize, IconName, ModalSize, SelectionState, Side, Slotted, UiStyles, button,
@@ -88,7 +88,7 @@ pub(super) fn header(handle: &MarkdownHandle) -> impl View {
     };
     view! {
         <div test_id="markdown-header" h=HEADER_HEIGHT flex_none flex row items_center gap=Space::X2 px=Space::X3
-             border_b=HAIRLINE border_color=Role::Border>
+             border_b=HAIRLINE border_color=Ink::Border>
             <dynamic children=leading/>
             <dynamic children=trailing/>
         </div>
@@ -133,7 +133,7 @@ pub(super) fn outline(handle: &MarkdownHandle) -> impl View + use<> {
                          max_size=MAX_OUTLINE_WIDTH on_resize={move |value: f32| width.set(value)}
                          on_reset={move || width.set(super::DEFAULT_OUTLINE_WIDTH)}
                          divider_color={move || if pane.get() == MarkdownFocusPane::Outline { theme.get().accent } else { theme.get().border }}>
-            <div size_full flex col overflow_hidden bg=Role::Surface>
+            <div size_full flex col overflow_hidden bg=Ground::Surface>
                 <div px=Space::X3 pt=Space::X4 pb=Space::X2><text label muted>"Contents"</text></div>
                 <div flex_1 min_h=0.0 relative pb=Space::X2>
                     <virtual_list rows={(move || rows.with(|rows| rows.headings)).revised(move |_| revision.get())}
@@ -156,7 +156,7 @@ fn outline_row(handle: &MarkdownHandle, index: usize) -> Option<impl View> {
     Some(view! {
         <tree_row test_id={format!("markdown-heading-{index}")} label=heading.title
                   depth={usize::from(heading.level.saturating_sub(1))}
-                  label_color={if heading.level <= 1 { Role::Text } else { Role::TextSecondary }}
+                  label_color={if heading.level <= 1 { Ink::Text } else { Ink::Secondary }}
                   selection={move || {
                       selected.get();
                       if handle.active_heading() == Some(index) {
@@ -170,7 +170,7 @@ fn outline_row(handle: &MarkdownHandle, index: usize) -> Option<impl View> {
                 annotations.get();
                 let count = handle.section_comment_count(index);
                 (count > 0).then(|| view! {
-                    <div flex_none px=Space::X1 rounded=Radius::Inner bg=Role::SurfaceSelected>
+                    <div flex_none px=Space::X1 rounded=Radius::Inner bg=Ground::SurfaceSelected>
                         <text caption accent>{count.to_string()}</text>
                     </div>
                 })

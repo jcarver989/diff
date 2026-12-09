@@ -9,7 +9,7 @@ use clankerdiff_core::{
 use clankerdiff_markdown::MarkdownDocument;
 use clankerdiff_ui_core::{DiffPalette, ReviewTheme, Rgba};
 use rouge_core::{
-    Align, Anchor, AnyView, Canvas, Color, Cursor, Div, Measure, Painter, Point, Quad, Rect, RectFence, Role, Size,
+    Align, Anchor, AnyView, Canvas, Color, Cursor, Div, Ink, Measure, Painter, Point, Quad, Rect, RectFence, Size,
     SpanFence, SpanStyle, Styled, TextHit, TextRun, Theme, Underline, View, VirtualListHandle, VirtualSource, anchor,
     canvas, div, dynamic, modifiers, pct, px, show, text, view, virtual_list, virtual_list_handle,
 };
@@ -448,7 +448,7 @@ struct Fill {
 }
 
 #[derive(Clone, Copy)]
-struct Ink {
+struct CellInk {
     number: Color,
     text: Color,
     border: Color,
@@ -478,7 +478,7 @@ impl Geometry {
         self.column(position).origin.x + ACCENT_WIDTH + GUTTER_WIDTH - GUTTER_PADDING
     }
 
-    fn code_run(&self, position: usize, column: &Column, cell: &PresentedCell, spans: &Spans, ink: Ink) -> TextRun {
+    fn code_run(&self, position: usize, column: &Column, cell: &PresentedCell, spans: &Spans, ink: CellInk) -> TextRun {
         let side = column.side;
         let column = self.column(position);
         let left = self.code_left(position);
@@ -500,7 +500,7 @@ impl Geometry {
         run.tag(side as u32)
     }
 
-    fn height(&self, measure: &mut Measure<'_>, columns: &[Column], styled: &[Styling], ink: Ink) -> f32 {
+    fn height(&self, measure: &mut Measure<'_>, columns: &[Column], styled: &[Styling], ink: CellInk) -> f32 {
         let line = CODE_HEIGHT;
         if !self.wrap {
             return line;
@@ -599,7 +599,7 @@ fn painted(
         let size = painter.size();
         code_height.set(size.height);
         let geometry = Geometry { width: size.width, count: columns.len(), wrap, offset };
-        let ink = Ink { number: colors.text_muted, text: colors.text, border: colors.border };
+        let ink = CellInk { number: colors.text_muted, text: colors.text, border: colors.border };
         palette.with(|review| {
             let fill = |column: &Column, cell: &PresentedCell| Fill {
                 background: Color::from(if selected == Some(column.side) {
@@ -620,7 +620,7 @@ fn painted(
         let colors = theme.get();
         let wrap = flow.wrap.get();
         let geometry = Geometry { width, count: measured.len(), wrap, offset: 0.0 };
-        let ink = Ink { number: colors.text_muted, text: colors.text, border: colors.border };
+        let ink = CellInk { number: colors.text_muted, text: colors.text, border: colors.border };
         geometry.height(measure, &measured, &styled.get(), ink)
     })
 }
@@ -632,7 +632,7 @@ fn paint_line(
     columns: &[Column],
     styled: &[Styling],
     geometry: Geometry,
-    ink: Ink,
+    ink: CellInk,
     fill: impl Fn(&Column, &PresentedCell) -> Fill,
     anchor: Anchor,
 ) {
@@ -897,7 +897,7 @@ fn stat_columns(stat: LineStat, palette: ReadSignal<ReviewTheme>, comments: Memo
         <div flex row flex_none items_center pr=STAT_INSET>
             <div w=COMMENT_COLUMN flex row items_center justify_end gap=Space::X1>
                 <show when={move || comments.get() > 0}>
-                    {Icon::new(IconName::MessageCircle, Role::Accent).size(tokens::ICON_SIZE_SMALL)}
+                    {Icon::new(IconName::MessageCircle, Ink::Accent).size(tokens::ICON_SIZE_SMALL)}
                     <text caption accent no_wrap>{move || comments.get().to_string()}</text>
                 </show>
             </div>

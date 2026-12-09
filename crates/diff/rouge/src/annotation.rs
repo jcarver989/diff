@@ -1,6 +1,6 @@
 use crate::ReviewHandle;
 use clankerdiff_core::{DiffSide, ReviewCommand};
-use rouge_core::{Role, Styled, View, component};
+use rouge_core::{Ground, Ink, Styled, View, component};
 use rouge_widgets::{
     IconName, icon_button,
     tokens::{ICON_SIZE_SMALL, Radius},
@@ -13,9 +13,9 @@ pub(crate) fn add_comment(handle: ReviewHandle, row: usize, side: DiffSide) -> i
         .size(ADD_COMMENT_SIZE)
         .icon_size(ICON_SIZE_SMALL)
         .rounded(Radius::Inner)
-        .bg(Role::Accent)
-        .hover(|style| style.bg(Role::Accent))
-        .color(Role::AccentForeground)
+        .bg(Ground::Accent)
+        .hover(|style| style.bg(Ground::Accent))
+        .color(Ink::Text)
         .on_click(move || {
             handle.line_command(row, side, ReviewCommand::BeginComment.into());
         })

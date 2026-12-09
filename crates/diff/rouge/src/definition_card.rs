@@ -3,7 +3,7 @@ use clankerdiff_core::{DiffReviewCommand as C, SourceLocation};
 use clankerdiff_markdown::{MarkdownDocument, MarkdownOptions};
 use clankerdiff_symbols::{DefinitionCard, SymbolReference};
 use rouge_core::{
-    Anchor, Cursor, Div, Modifiers, Rect, Role, Styled, TextHit, View, div, dynamic, key_convention, scroll, text, view,
+    Anchor, Cursor, Div, Ink, Modifiers, Rect, Styled, TextHit, View, div, dynamic, key_convention, scroll, text, view,
 };
 use rouge_reactive::{Signal, effect, memo, signal};
 use rouge_widgets::{
@@ -104,7 +104,7 @@ fn body(handle: ReviewHandle, card: &DefinitionCard) -> Div {
                 view! {
                     <div test_id="definition-card-signature" flex col overflow_hidden>
                         {..code.map_lines(|line, spans| {
-                            style::code(line, spans, &review_theme.syntax).color(Role::Text)
+                            style::code(line, spans, &review_theme.syntax).color(Ink::Text)
                         })}
                     </div>
                 }
@@ -144,7 +144,7 @@ fn body(handle: ReviewHandle, card: &DefinitionCard) -> Div {
                     }}/>
         }
     };
-    let divider = head.is_some().then(|| view! { <div border_t=HAIRLINE border_color=Role::BorderSubtle/> });
+    let divider = head.is_some().then(|| view! { <div border_t=HAIRLINE border_color=Ink::BorderSubtle/> });
     view! {
         <div flex col>
             <div flex col gap=Space::X1 px=Space::X3 py=Space::X2>

@@ -1,6 +1,6 @@
 use crate::{ReviewHandle, comment_editor::composer};
 use clankerdiff_core::{DiffSide, LineAnchor, ReviewCommand, ReviewComment};
-use rouge_core::{Color, Div, Role, Styled, View, div, dynamic, show, text, view};
+use rouge_core::{Color, Div, Ground, Ink, Styled, View, div, dynamic, show, text, view};
 use rouge_reactive::memo;
 use rouge_widgets::{
     IconName, UiStyles, icon_button,
@@ -35,7 +35,7 @@ pub(crate) fn thread(handle: ReviewHandle, row: usize, side: DiffSide, anchor: L
                 let last = comments.len().checked_sub(1)?;
                 Some(view! {
                     <div test_id={format!("comment-thread-{row}")} w_full flex col rounded=Radius::Control
-                         border=HAIRLINE border_color=Role::Border overflow_hidden>
+                         border=HAIRLINE border_color=Ink::Border overflow_hidden>
                         {..comments
                             .into_iter()
                             .enumerate()
@@ -64,8 +64,8 @@ fn card(handle: &ReviewHandle, row: usize, side: DiffSide, comment: ReviewCommen
     });
     view! {
         <div test_id={format!("comment-{id}")} w_full flex col when:border_b=(!last, HAIRLINE)
-             when:border_color=(!last, Role::Border)>
-            <div px=Space::X3 py=Space::X2 bg=Role::SurfaceSelected flex row items_center gap=Space::X2>
+             when:border_color=(!last, Ink::Border)>
+            <div px=Space::X3 py=Space::X2 bg=Ground::SurfaceSelected flex row items_center gap=Space::X2>
                 <div flex_1 min_w=0.0>
                     <text label muted>{format!("Your comment on {which} {line}")}</text>
                 </div>
@@ -80,7 +80,7 @@ fn card(handle: &ReviewHandle, row: usize, side: DiffSide, comment: ReviewCommen
                 if editing.get() {
                     editor(handle, None)
                 } else {
-                    view! { <div p=Space::X3 bg=Role::Surface><text body primary>{comment.body.clone()}</text></div> }
+                    view! { <div p=Space::X3 bg=Ground::Surface><text body primary>{comment.body.clone()}</text></div> }
                 }
             }</dynamic>
         </div>

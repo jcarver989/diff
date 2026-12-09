@@ -3,8 +3,8 @@ use crate::comment_editor::composer;
 use clankerdiff_core::ReviewCommand;
 use clankerdiff_markdown::{MarkdownFocusPane, MarkdownReviewComment, MarkdownTargetId};
 use rouge_core::{
-    AnyView, Apply, Color, Cursor, Div, Role, Styled, View, VirtualSource, anchor, component, div, dynamic, px, show,
-    text, view, virtual_list,
+    AnyView, Apply, Color, Cursor, Div, Ground, Ink, Styled, View, VirtualSource, anchor, component, div, dynamic, px,
+    show, text, view, virtual_list,
 };
 use rouge_reactive::{Memo, Signal, memo, signal};
 use rouge_widgets::tokens::{GRID_MARGIN, HAIRLINE, ICON_SIZE_SMALL, Radius, Space, UNIT};
@@ -57,8 +57,8 @@ fn row(handle: &MarkdownHandle, index: usize, paint: &MarkdownPaint, reading: Me
         .on_hover(move |inside| {
             block_hovered.set_if_changed(inside);
         })
-        .when(move || target.is_some() && block_hovered.get(), |style| style.bg(Role::SurfaceHover))
-        .when(selected, |style| style.bg(Role::SurfaceSelected));
+        .when(move || target.is_some() && block_hovered.get(), |style| style.bg(Ground::SurfaceHover))
+        .when(selected, |style| style.bg(Ground::SurfaceSelected));
     let block = block.when_some(target, |block, target| {
         block.cursor(Cursor::Pointer).on_click(move |_| handle.select(target, MarkdownFocusPane::Document))
     });
@@ -98,7 +98,7 @@ fn gutter(handle: &MarkdownHandle, row: &MarkdownRow, selected: Memo<bool>, hove
     view! {
         <div absolute top=0.0 bottom=0.0 left={GRID_MARGIN.px() - GUTTER_WIDTH} w=GUTTER_WIDTH>
             <show when={move || selected.get()}>
-                <div absolute top=0.0 bottom=0.0 right=Space::X1 w=px(2.0) rounded=Radius::Full bg=Role::Accent/>
+                <div absolute top=0.0 bottom=0.0 right=Space::X1 w=px(2.0) rounded=Radius::Full bg=Ground::Accent/>
             </show>
             {add}
         </div>
@@ -135,7 +135,7 @@ fn thread(handle: &MarkdownHandle, target: MarkdownTargetId) -> impl View + use<
         Some(view! {
             <div pt=Space::X2 pb=Space::X1>
                 <div test_id={format!("markdown-comment-thread-{}", target.index())} w_full flex col
-                     rounded=Radius::Control border=HAIRLINE border_color=Role::Border overflow_hidden>
+                     rounded=Radius::Control border=HAIRLINE border_color=Ink::Border overflow_hidden>
                     {..comments
                         .into_iter()
                         .enumerate()
@@ -157,8 +157,8 @@ fn card(
     let editing = memo(move || handle.draft.get() == Some((target, Some(id))));
     view! {
         <div test_id={format!("markdown-comment-{id}")} w_full flex col when:border_b=(!last, HAIRLINE)
-             when:border_color=(!last, Role::Border)>
-            <div px=Space::X3 py=Space::X2 bg=Role::SurfaceSelected flex row items_center gap=Space::X2>
+             when:border_color=(!last, Ink::Border)>
+            <div px=Space::X3 py=Space::X2 bg=Ground::SurfaceSelected flex row items_center gap=Space::X2>
                 <div flex_1 min_w=0.0><text label muted>{title}</text></div>
                 <show when={move || !editing.get()}>
                     <icon_button test_id={format!("Edit-comment-{id}")} icon=IconName::Pencil label="Edit comment"
@@ -171,7 +171,7 @@ fn card(
                 if editing.get() {
                     editor(handle, None)
                 } else {
-                    view! { <div p=Space::X3 bg=Role::Surface><text body primary>{comment.body.clone()}</text></div> }
+                    view! { <div p=Space::X3 bg=Ground::Surface><text body primary>{comment.body.clone()}</text></div> }
                 }
             }</dynamic>
         </div>
