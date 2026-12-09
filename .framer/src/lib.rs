@@ -3,13 +3,13 @@ use framer::{KeyPath, Preset, Project, TomlKeys};
 
 pub const ROUGE_LINUX_PACKAGES: [&str; 3] = ["libfontconfig1-dev", "libxkbcommon-dev", "libwayland-dev"];
 const ROUGE_CRATES: [(&str, &str); 7] = [
-    ("rouge", "0.12.4"),
-    ("rouge-core", "0.18.0"),
-    ("rouge-reactive", "0.11.0"),
-    ("rouge-widgets", "0.14.0"),
-    ("rouge-theme", "0.10.5"),
-    ("rouge-syntax", "0.9.7"),
-    ("rouge-markdown", "0.11.5"),
+    ("rouge", "0.12.5"),
+    ("rouge-core", "0.19.0"),
+    ("rouge-reactive", "0.11.1"),
+    ("rouge-widgets", "0.15.0"),
+    ("rouge-theme", "0.11.0"),
+    ("rouge-syntax", "0.9.8"),
+    ("rouge-markdown", "0.11.6"),
 ];
 
 pub const CRATES: [(&str, &str); 17] = [
