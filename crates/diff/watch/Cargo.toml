@@ -1,7 +1,7 @@
 [package]
 name = "clankerdiff-watch"
 description = "Native filesystem watching and coalesced Git snapshot publication"
-version = "0.10.12"
+version = "0.10.13"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

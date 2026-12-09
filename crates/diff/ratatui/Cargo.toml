@@ -1,7 +1,7 @@
 [package]
 name = "clankerdiff-ratatui"
 description = "Embeddable Ratatui diff review widget"
-version = "0.10.11"
+version = "0.10.12"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
