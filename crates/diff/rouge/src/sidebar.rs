@@ -1,8 +1,7 @@
 use crate::{ReviewHandle, ViewerPane, style};
 use clankerdiff_core::{FilesMode, StageState};
 use rouge_core::{
-    Align, Color, Ground, Ink, Styled, Theme, View, VirtualListHandle, VirtualSource, div, dynamic, text, view,
-    virtual_list,
+    Align, Ground, Ink, Styled, View, VirtualListHandle, VirtualSource, div, dynamic, text, view, virtual_list,
 };
 use rouge_reactive::{Selector, Stored, effect, memo, selector, signal, stored};
 use rouge_widgets::{
@@ -60,7 +59,6 @@ pub(crate) fn sidebar(handle: ReviewHandle, list: VirtualListHandle) -> impl Vie
 }
 
 fn row(handle: ReviewHandle, selected: Selector<Option<usize>>, index: usize) -> Option<TreeRow> {
-    let theme = Theme::current();
     let entry = handle.with(|s| s.tree()?.entries().get(index).cloned())?;
     let status = handle.status();
     let browsing = status.get_untracked().files_mode == FilesMode::Browse;
@@ -77,21 +75,21 @@ fn row(handle: ReviewHandle, selected: Selector<Option<usize>>, index: usize) ->
         (false, _) => IconName::File,
     };
     let icon_color = move || {
-        let status_color = |status| palette.with(|t| Color::from(style::file_status_color(status, &t.diff)));
+        let status_color = |status| palette.with(|t| Ink::Hue(style::file_status_color(status, &t.diff).into()));
         match (directory, file_status) {
-            (true, _) if accent => palette.with(|t| Color::from(t.diff.accent)),
+            (true, _) if accent => palette.with(|t| Ink::Hue(t.diff.accent.into())),
             (false, Some(status)) => status_color(status),
-            _ => theme.get().text_muted,
+            _ => Ink::Muted,
         }
     };
     let stat = (!directory && !browsing && entry.changed).then(|| {
         let stat = entry.stat;
         view! {
             <div flex flex_none gap=Space::X1>
-                <text caption font=CODE_FONT color={move || palette.with(|t| Color::from(t.diff.addition))}>
+                <text caption font=CODE_FONT color={move || palette.with(|t| Ink::Hue(t.diff.addition.into()))}>
                     {format!("+{}", stat.added)}
                 </text>
-                <text caption font=CODE_FONT color={move || palette.with(|t| Color::from(t.diff.deletion))}>
+                <text caption font=CODE_FONT color={move || palette.with(|t| Ink::Hue(t.diff.deletion.into()))}>
                     {format!("−{}", stat.deleted)}
                 </text>
             </div>
@@ -101,7 +99,7 @@ fn row(handle: ReviewHandle, selected: Selector<Option<usize>>, index: usize) ->
         view! {
             <div w=ICON_SIZE_SMALL flex_none flex justify_center>
                 <text caption font=CODE_FONT
-                      color={move || palette.with(|t| Color::from(style::file_status_color(file_status, &t.diff)))}>
+                      color={move || palette.with(|t| Ink::Hue(style::file_status_color(file_status, &t.diff).into()))}>
                     {file_status.code().to_string()}
                 </text>
             </div>

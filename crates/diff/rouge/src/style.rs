@@ -1,6 +1,6 @@
 use clankerdiff_core::{FileStatus, LineStat};
 use clankerdiff_ui_core::{DiffPalette, ReviewTheme, Rgba};
-use rouge_core::{Color, Div, Styled, Text, component, div, rich_text, text, view};
+use rouge_core::{Div, Ink, Styled, Text, component, div, rich_text, text, view};
 use rouge_reactive::ReadSignal;
 use rouge_syntax::{HighlightLine, SyntaxTheme};
 use rouge_widgets::{UiStyles, syntax_spans, tokens::Space};
@@ -22,8 +22,8 @@ pub(crate) const fn file_status_color(status: FileStatus, palette: &DiffPalette)
 pub fn stat_badges(stat: LineStat, palette: ReadSignal<ReviewTheme>) -> Div {
     view! {
         <div flex row flex_none gap=Space::X2>
-            <text code no_wrap color={move || palette.with(|t| Color::from(t.diff.addition))}>{format!("+{}", stat.added)}</text>
-            <text code no_wrap color={move || palette.with(|t| Color::from(t.diff.deletion))}>{format!("−{}", stat.deleted)}</text>
+            <text code no_wrap color={move || palette.with(|t| Ink::Hue(t.diff.addition.into()))}>{format!("+{}", stat.added)}</text>
+            <text code no_wrap color={move || palette.with(|t| Ink::Hue(t.diff.deletion.into()))}>{format!("−{}", stat.deleted)}</text>
         </div>
     }
 }
