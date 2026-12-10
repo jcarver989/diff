@@ -4,9 +4,12 @@ use notify::{
     ErrorKind, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher, WatcherKind, recommended_watcher,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::future::pending;
 use std::io;
 use std::mem::{replace, take};
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::time::Duration;
@@ -18,6 +21,9 @@ use tokio::time::{Sleep, sleep};
 
 const MAX_EVENTS: usize = 4096;
 const MAX_PATHS: usize = 65_536;
+// FSEvents keeps flagging a path as created or removed on its later events, and delivers some events again. On macOS
+// a creation or a removal is therefore told from the inode the path had when it was last seen, not from the event.
+const STALE_EVENTS: bool = cfg!(target_os = "macos");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
@@ -110,6 +116,9 @@ async fn run(
                     let Ok(synced) = spawn_blocking(move || watches.sync(pending)).await else { return };
                     (watches, pending) = synced;
                 }
+                for path in pending.changes.keys() {
+                    watches.identify(path);
+                }
                 permit.send(take(&mut pending).into_batch());
                 debounced = false;
             }
@@ -118,7 +127,7 @@ async fn run(
                 debounced = true;
             }
             received = events.recv() => {
-                pending.push(received);
+                pending.push(received, &watches);
                 if !debounced && deadline.is_none() {
                     deadline = Some(Box::pin(sleep(debounce)));
                 }
@@ -138,6 +147,7 @@ struct Watches {
     walks: Vec<WalkBuilder>,
     watcher: RecommendedWatcher,
     directories: watch::Sender<BTreeSet<PathBuf>>,
+    inodes: BTreeMap<PathBuf, u64>,
 }
 
 impl Watches {
@@ -153,7 +163,7 @@ impl Watches {
             }
         })
         .map_err(TreeWatchError::Create)?;
-        let mut tree = Self { walks, watcher, directories };
+        let mut tree = Self { walks, watcher, directories, inodes: BTreeMap::new() };
         tree.watch(&mut Pending::default(), false)?;
         Ok(tree)
     }
@@ -185,8 +195,13 @@ impl Watches {
         for directory in &stale {
             let _ = self.watcher.unwatch(directory);
         }
+        self.inodes.retain(|path, _| covers(&kept, path));
         self.directories.send_replace(kept);
         result
+    }
+
+    fn identify(&mut self, path: &Path) -> bool {
+        identify(&mut self.inodes, path)
     }
 
     fn install(
@@ -207,8 +222,11 @@ impl Watches {
             };
             let root = entry.depth() == 0;
             if !root && !entry.file_type().is_some_and(|kind| kind.is_dir()) {
-                if report_created && entry.path().parent().is_some_and(|parent| !self.watched(pending, parent)) {
-                    pending.record(entry.into_path(), Change::Created);
+                if entry.path().parent().is_some_and(|parent| !self.watched(pending, parent)) {
+                    let path = entry.into_path();
+                    if identify(&mut self.inodes, &path) && report_created {
+                        pending.record(path, Change::Created);
+                    }
                 }
                 continue;
             }
@@ -216,8 +234,12 @@ impl Watches {
             if next.contains(&path) {
                 continue;
             }
-            if !self.watched(pending, &path)
-                && let Some(mode) = watch_mode(root)
+            if self.watched(pending, &path) {
+                next.insert(path);
+                continue;
+            }
+            identify(&mut self.inodes, &path);
+            if let Some(mode) = watch_mode(root)
                 && let Err(source) = self.watcher.watch(&path, mode)
             {
                 let unavailable = match &source.kind {
@@ -272,6 +294,27 @@ fn covers(directories: &BTreeSet<PathBuf>, path: &Path) -> bool {
     directories.contains(path) || path.parent().is_some_and(|parent| directories.contains(parent))
 }
 
+fn identify(inodes: &mut BTreeMap<PathBuf, u64>, path: &Path) -> bool {
+    if !STALE_EVENTS {
+        return true;
+    }
+    let Some(inode) = inode(path) else {
+        inodes.remove(path);
+        return true;
+    };
+    inodes.insert(path.to_path_buf(), inode) != Some(inode)
+}
+
+#[cfg(unix)]
+fn inode(path: &Path) -> Option<u64> {
+    fs::symlink_metadata(path).ok().map(|metadata| metadata.ino())
+}
+
+#[cfg(not(unix))]
+fn inode(_path: &Path) -> Option<u64> {
+    None
+}
+
 fn is_unavailable(error: &io::Error) -> bool {
     matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory | io::ErrorKind::PermissionDenied)
 }
@@ -284,13 +327,26 @@ struct Pending {
 }
 
 impl Pending {
-    fn push(&mut self, received: Result<Event, RecvError>) {
+    fn push(&mut self, received: Result<Event, RecvError>, watches: &Watches) {
         let Ok(event) = received else { return self.overflow() };
         if event.need_rescan() || event.paths.is_empty() {
             return self.overflow();
         }
         self.rewatch |= needs_rewatch(&event);
+        let stale = STALE_EVENTS
+            && matches!(
+                event.kind,
+                EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_))
+            );
         for (index, path) in event.paths.into_iter().enumerate() {
+            if stale {
+                match inode(&path) {
+                    None => self.record(path, Change::Removed),
+                    Some(inode) if watches.inodes.get(&path) == Some(&inode) => {}
+                    Some(_) => self.record(path, Change::Created),
+                }
+                continue;
+            }
             let change = match event.kind {
                 EventKind::Modify(ModifyKind::Name(RenameMode::Both)) if index == 0 => Change::Removed,
                 EventKind::Create(_) | EventKind::Modify(ModifyKind::Name(RenameMode::To | RenameMode::Both)) => {
