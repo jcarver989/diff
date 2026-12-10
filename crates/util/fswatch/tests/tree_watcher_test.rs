@@ -13,6 +13,7 @@ type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 const DEBOUNCE: Duration = Duration::from_millis(50);
 const WAIT: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_millis(500);
+const DIRECTORIES: usize = 256;
 
 #[tokio::test]
 async fn changes_are_reported_as_created_modified_or_removed() -> TestResult {
@@ -132,6 +133,23 @@ async fn directories_the_walk_filters_out_are_not_watched() -> TestResult {
 }
 
 #[tokio::test]
+async fn watching_many_directories_does_not_hold_a_file_descriptor_per_directory() -> TestResult {
+    let (_directory, root) = temp_root()?;
+    for index in 0..DIRECTORIES {
+        fs::create_dir_all(root.join(format!("{index}/nested")))?;
+    }
+    let before = open_file_descriptors()?;
+    let mut watcher = TreeWatcher::start(vec![WalkBuilder::new(&root)], DEBOUNCE).await?;
+    let file = root.join(format!("{}/nested/file.txt", DIRECTORIES - 1));
+    fs::write(&file, "created")?;
+    assert_eq!(next_change(&mut watcher, &file).await?, Change::Created);
+
+    let held = open_file_descriptors()?.saturating_sub(before);
+    assert!(held < DIRECTORIES, "watching {} directories held {held} file descriptors", DIRECTORIES * 2);
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_flood_of_events_the_watcher_cannot_buffer_is_reported_as_a_rescan() -> TestResult {
     let (_directory, root) = temp_root()?;
     let mut watcher = TreeWatcher::start(vec![WalkBuilder::new(&root)], DEBOUNCE).await?;
@@ -218,4 +236,8 @@ async fn next_change(watcher: &mut TreeWatcher, path: &Path) -> TestResult<Chang
         }
     };
     timeout(WAIT, found).await?
+}
+
+fn open_file_descriptors() -> TestResult<usize> {
+    Ok(fs::read_dir("/dev/fd")?.count())
 }

@@ -1,6 +1,8 @@
 use ignore::WalkBuilder;
 use notify::event::{CreateKind, Flag, ModifyKind, RenameMode};
-use notify::{ErrorKind, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher, recommended_watcher};
+use notify::{
+    ErrorKind, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher, WatcherKind, recommended_watcher,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::pending;
 use std::io;
@@ -10,7 +12,7 @@ use std::pin::Pin;
 use std::time::Duration;
 use tokio::select;
 use tokio::sync::broadcast::{self, error::RecvError};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::spawn_blocking;
 use tokio::time::{Sleep, sleep};
 
@@ -135,19 +137,23 @@ async fn elapsed(deadline: &mut Option<Pin<Box<Sleep>>>) {
 struct Watches {
     walks: Vec<WalkBuilder>,
     watcher: RecommendedWatcher,
-    directories: BTreeSet<PathBuf>,
+    directories: watch::Sender<BTreeSet<PathBuf>>,
 }
 
 impl Watches {
     fn new(walks: Vec<WalkBuilder>, events_tx: broadcast::Sender<Event>) -> Result<Self, TreeWatchError> {
+        let directories = watch::Sender::new(BTreeSet::new());
+        let current = directories.subscribe();
         let watcher = recommended_watcher(move |event: notify::Result<Event>| {
             let event = event.unwrap_or_else(|_| Event::new(EventKind::Any).set_flag(Flag::Rescan));
-            if !event.kind.is_access() {
+            if !event.kind.is_access()
+                && let Some(event) = retain_watched(event, &current.borrow())
+            {
                 let _ = events_tx.send(event);
             }
         })
         .map_err(TreeWatchError::Create)?;
-        let mut tree = Self { walks, watcher, directories: BTreeSet::new() };
+        let mut tree = Self { walks, watcher, directories };
         tree.watch(&mut Pending::default(), false)?;
         Ok(tree)
     }
@@ -170,17 +176,17 @@ impl Watches {
 
     fn watch(&mut self, pending: &mut Pending, report_created: bool) -> Result<(), TreeWatchError> {
         let mut next = BTreeSet::new();
-        if let Err(error) = self.install(pending, report_created, &mut next) {
-            for added in next.difference(&self.directories) {
-                let _ = self.watcher.unwatch(added);
-            }
-            return Err(error);
+        let result = self.install(pending, report_created, &mut next);
+        let current = self.directories.borrow().clone();
+        let (stale, kept) = match result {
+            Ok(()) => (current.difference(&next).cloned().collect::<Vec<_>>(), next),
+            Err(_) => (next.difference(&current).cloned().collect(), current),
+        };
+        for directory in &stale {
+            let _ = self.watcher.unwatch(directory);
         }
-        for removed in self.directories.difference(&next) {
-            let _ = self.watcher.unwatch(removed);
-        }
-        self.directories = next;
-        Ok(())
+        self.directories.send_replace(kept);
+        result
     }
 
     fn install(
@@ -211,7 +217,8 @@ impl Watches {
                 continue;
             }
             if !self.watched(pending, &path)
-                && let Err(source) = self.watcher.watch(&path, RecursiveMode::NonRecursive)
+                && let Some(mode) = watch_mode(root)
+                && let Err(source) = self.watcher.watch(&path, mode)
             {
                 let unavailable = match &source.kind {
                     ErrorKind::PathNotFound => true,
@@ -229,10 +236,40 @@ impl Watches {
     }
 
     fn watched(&self, pending: &Pending, directory: &Path) -> bool {
-        self.directories.contains(directory)
+        self.directories.borrow().contains(directory)
             && !pending.rescan
             && !directory.ancestors().any(|ancestor| pending.changes.contains_key(ancestor))
     }
+}
+
+fn watch_mode(root: bool) -> Option<RecursiveMode> {
+    match RecommendedWatcher::kind() {
+        WatcherKind::Fsevent => root.then_some(RecursiveMode::Recursive),
+        _ => Some(RecursiveMode::NonRecursive),
+    }
+}
+
+fn retain_watched(mut event: Event, directories: &BTreeSet<PathBuf>) -> Option<Event> {
+    if event.need_rescan() || event.paths.is_empty() {
+        return Some(event);
+    }
+    let covered: Vec<bool> = event.paths.iter().map(|path| covers(directories, path)).collect();
+    if covered.iter().all(|&covered| covered) {
+        return Some(event);
+    }
+    if event.kind == EventKind::Modify(ModifyKind::Name(RenameMode::Both))
+        && let [from, _] = covered[..]
+    {
+        let mode = if from { RenameMode::From } else { RenameMode::To };
+        event.kind = EventKind::Modify(ModifyKind::Name(mode));
+    }
+    let mut covered = covered.into_iter();
+    event.paths.retain(|_| covered.next().unwrap_or(false));
+    (!event.paths.is_empty()).then_some(event)
+}
+
+fn covers(directories: &BTreeSet<PathBuf>, path: &Path) -> bool {
+    directories.contains(path) || path.parent().is_some_and(|parent| directories.contains(parent))
 }
 
 fn is_unavailable(error: &io::Error) -> bool {
