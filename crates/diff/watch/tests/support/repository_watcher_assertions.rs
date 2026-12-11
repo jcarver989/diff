@@ -20,6 +20,23 @@ pub async fn wait_for_snapshot(state: &mut watch::Receiver<RepositoryState>) -> 
     healthy(&state.borrow_and_update())
 }
 
+pub async fn wait_for_snapshot_where(
+    state: &mut watch::Receiver<RepositoryState>,
+    description: &str,
+    mut predicate: impl FnMut(&DiffDocument) -> bool,
+) -> TestResult<Arc<DiffDocument>> {
+    wait_for(description, async {
+        loop {
+            let snapshot = healthy(&state.borrow_and_update())?;
+            if predicate(&snapshot) {
+                return Ok(snapshot);
+            }
+            state.changed().await?;
+        }
+    })
+    .await
+}
+
 pub async fn assert_snapshot_unchanged(state: &mut watch::Receiver<RepositoryState>) {
     state.borrow_and_update();
     assert_pending("snapshot must remain unchanged", state.changed()).await;

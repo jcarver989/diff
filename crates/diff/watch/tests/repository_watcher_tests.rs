@@ -9,7 +9,7 @@ use clankerdiff_core::{BaseSelection, DiffDocument, DiffScope, RepoPath, Reposit
 use clankerdiff_fswatch::TreeWatcher;
 use clankerdiff_git::testing::{RepoFixture, RepoFixtureBuilder};
 use clankerdiff_watch::{RepositoryRequest, RepositoryState, RepositoryWatcher, WatchOptions};
-use repository_watcher_assertions::{assert_snapshot_unchanged, healthy, wait_for_snapshot};
+use repository_watcher_assertions::{assert_snapshot_unchanged, healthy, wait_for_snapshot, wait_for_snapshot_where};
 use std::time::Duration;
 use test_result::TestResult;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -62,14 +62,10 @@ async fn host_mutations_are_observed_through_filesystem_events() -> TestResult {
     let watcher = watcher(&repo).await?;
     let mut snapshots = watcher.state_rx.clone();
     repository.apply(RepositoryAction::StageAll).await?;
-    let staged = wait_for_snapshot(&mut snapshots).await?;
-
-    assert_eq!(stage_state(&staged, "file.txt"), Some(StageState::Staged));
+    wait_for_stage_state(&mut snapshots, StageState::Staged).await?;
 
     repository.apply(RepositoryAction::UnstageAll).await?;
-    let unstaged = wait_for_snapshot(&mut snapshots).await?;
-
-    assert_eq!(stage_state(&unstaged, "file.txt"), Some(StageState::Unstaged));
+    wait_for_stage_state(&mut snapshots, StageState::Unstaged).await?;
 
     repository
         .apply(RepositoryAction::Discard {
@@ -77,20 +73,15 @@ async fn host_mutations_are_observed_through_filesystem_events() -> TestResult {
             status: clankerdiff_core::FileStatus::Modified,
         })
         .await?;
-
-    let discarded = wait_for_snapshot(&mut snapshots).await?;
-    assert_eq!(discarded.files.len(), 0);
+    wait_for_snapshot_where(&mut snapshots, "the discard", |snapshot| snapshot.files.is_empty()).await?;
 
     repo.write("file.txt", "committed\n");
-    wait_for_snapshot(&mut snapshots).await?;
+    wait_for_stage_state(&mut snapshots, StageState::Unstaged).await?;
     repository.apply(RepositoryAction::StageAll).await?;
-    let staged = wait_for_snapshot(&mut snapshots).await?;
-
-    assert_eq!(stage_state(&staged, "file.txt"), Some(StageState::Staged));
+    wait_for_stage_state(&mut snapshots, StageState::Staged).await?;
 
     repository.apply(RepositoryAction::Commit { message: "watched commit".into() }).await?;
-    let committed = wait_for_snapshot(&mut snapshots).await?;
-    assert_eq!(committed.files.len(), 0);
+    wait_for_snapshot_where(&mut snapshots, "the commit", |snapshot| snapshot.files.is_empty()).await?;
     Ok(())
 }
 
@@ -452,6 +443,14 @@ async fn wait_for_commits(state: &mut watch::Receiver<RepositoryState>, subjects
         snapshot.commits.iter().flat_map(|stack| &stack.commits).map(|commit| &commit.subject).eq(subjects)
     })
     .await;
+}
+
+async fn wait_for_stage_state(snapshots: &mut watch::Receiver<RepositoryState>, expected: StageState) -> TestResult {
+    wait_for_snapshot_where(snapshots, &format!("file.txt to be {expected:?}"), |snapshot| {
+        stage_state(snapshot, "file.txt") == Some(expected)
+    })
+    .await?;
+    Ok(())
 }
 
 fn stage_state(published: &DiffDocument, path: &str) -> Option<StageState> {
