@@ -128,7 +128,7 @@ fn existing_json_files_restore_all_preferences_asynchronously() -> TestResult {
             && !preferences.wrap()
             && (size.committed() - 22.0).abs() < f32::EPSILON
     }));
-    ui.run(0.6);
+    ui.run_until_idle()?;
     drop(ui);
     assert_eq!(fs::read_to_string(dir.path().join("interface_size.json"))?, "22.0");
     Ok(())
