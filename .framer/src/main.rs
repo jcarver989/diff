@@ -1,5 +1,5 @@
 use diff_framer::{CRATES, ROUGE_LINUX_PACKAGES, RougeApp};
-use framer::github::{Dependabot, DependabotUpdate, Step};
+use framer::github::{Dependabot, DependabotUpdate, Step, Workflow};
 use framer::rust::{Level, Lints};
 use framer::toml_edit::{Array, ArrayOfTables, InlineTable, Item, Table, Value};
 use framer::{KeyPath, Project, TomlKeys};
@@ -25,12 +25,48 @@ fn main() -> ExitCode {
 
     let mut project = Project::new();
     project.apply(monorepo);
+    update_action_references(&mut project);
     project.apply(rouge);
     project.add(TomlKeys::new("release-plz.toml").set_item("package", Item::ArrayOfTables(released_packages())));
     configure_cargo(&mut project);
     configure_dist_tasks(&mut project);
     project.toml("clippy.toml").set("disallowed-methods", disallowed_radii());
     project.synth()
+}
+
+fn update_action_references(project: &mut Project) {
+    // framer-presets 0.1.5 still emits the previous versions. Keep generated
+    // workflows aligned with the Dependabot-selected action versions.
+    let ci = project.get_mut::<framer::github::Ci>().expect("the Rust monorepo preset generates a CI workflow");
+    for id in ["fmt", "lint", "test", "docs", "framer", "features"] {
+        let install_tools = ci
+            .workflow_mut()
+            .job_mut(id)
+            .and_then(|job| job.steps_mut().get_mut(1))
+            .unwrap_or_else(|| panic!("CI job `{id}` has no install-tools step"));
+        *install_tools = Step::uses("jdx/mise-action@v5.5.0").name("Install tools");
+    }
+
+    let release = project
+        .all_mut::<Workflow>()
+        .find_map(|workflow| workflow.job_mut("release-plz-release").is_some().then_some(workflow))
+        .expect("the release preset generates a release-plz workflow");
+    replace_release_action(release, "release-plz-release", "release", true);
+    replace_release_action(release, "release-plz-pr", "release-pr", false);
+}
+
+fn replace_release_action(workflow: &mut Workflow, job_id: &str, command: &str, crates_io: bool) {
+    let job = workflow.job_mut(job_id).unwrap_or_else(|| panic!("release-plz workflow has no `{job_id}` job"));
+    let action = Step::uses("release-plz/action@v0.5.149")
+        .name(format!("Run release-plz {command}"))
+        .with("command", command)
+        .env("GITHUB_TOKEN", "${{ steps.app-token.outputs.token }}");
+    let action = if crates_io {
+        action.env("CARGO_REGISTRY_TOKEN", "${{ steps.crates-io-auth.outputs.token }}")
+    } else {
+        action
+    };
+    *job.steps_mut().last_mut().expect("release-plz job has a final action") = action;
 }
 
 fn configure_cargo(project: &mut Project) {
