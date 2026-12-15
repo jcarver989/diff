@@ -1550,7 +1550,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-cli"
-version = "0.10.15"
+version = "0.10.16"
 dependencies = [
  "clankerdiff-client",
  "clankerdiff-core",
@@ -1641,7 +1641,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-fswatch"
-version = "0.10.10"
+version = "0.10.11"
 dependencies = [
  "ignore",
  "notify",
@@ -1664,7 +1664,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-lspd"
-version = "0.10.11"
+version = "0.10.12"
 dependencies = [
  "clankerdiff-fswatch",
  "clankerdiff-lspd",
@@ -1749,7 +1749,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-rouge"
-version = "0.10.13"
+version = "0.10.14"
 dependencies = [
  "clankerdiff-client",
  "clankerdiff-core",
@@ -1765,7 +1765,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-server"
-version = "0.10.15"
+version = "0.10.16"
 dependencies = [
  "async-channel",
  "axum",
@@ -1807,7 +1807,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-watch"
-version = "0.10.15"
+version = "0.10.16"
 dependencies = [
  "clankerdiff-core",
  "clankerdiff-fswatch",

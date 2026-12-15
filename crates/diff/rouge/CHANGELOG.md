@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.14](https://github.com/jcarver989/diff/compare/clankerdiff-rouge-v0.10.13...clankerdiff-rouge-v0.10.14) - 2026-12-15
+
+### Other
+
+- *(rouge)* use the idle command shared by published and vendored Rouge
+- settle Rouge tests with run_until_idle instead of timed waits ([#234](https://github.com/jcarver989/diff/pull/234))
+
 ## [0.10.13](https://github.com/jcarver989/diff/compare/clankerdiff-rouge-v0.10.12...clankerdiff-rouge-v0.10.13) - 2026-12-09
 
 ### Fixed
