@@ -129,6 +129,7 @@ fn release() -> Release {
         .app_token_secrets("RELEASE_AUTOMATION_APP_ID", "RELEASE_AUTOMATION_APP_PRIVATE_KEY")
         .publish_to_crates_io()
         .setup(RougeApp::linux_dependencies())
+        .set("dependencies_update", false)
         .set("release", false)
         .set("git_only", false)
         .set("publish", false)
