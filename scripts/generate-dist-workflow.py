@@ -35,6 +35,8 @@ def generate():
         workflow = (workspace / WORKFLOW.relative_to(ROOT)).read_bytes()
     if workflow.count(ANY_TAG) != 1:
         raise SystemExit("expected cargo-dist's catch-all tag trigger")
+    workflow = workflow.replace(b"uses: actions/checkout@v6\n", b"uses: actions/checkout@v7\n")
+    workflow = workflow.replace(b"uses: actions/upload-artifact@v6\n", b"uses: actions/upload-artifact@v7\n")
     return previous, workflow.replace(ANY_TAG, DIST_TAGS, 1)
 
 
