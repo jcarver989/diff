@@ -50,7 +50,7 @@ fn the_card_floats_below_its_symbol_without_moving_the_rows() -> TestResult {
     let next = review.ui.bounds_of(&format!("diff-row-{}", token.row + 1)).ok_or_else(|| missing("next row"))?;
     review.ui.pointer_moved(token.point);
     review.ui.set_modifiers(Modifiers::COMMAND);
-    review.ui.run_until_idle()?;
+    review.ui.play("idle")?;
     let card = review.ui.bounds_of("definition-card").ok_or_else(|| missing("definition card"))?;
     assert_eq!(review.ui.bounds_of(&format!("diff-row-{}", token.row + 1)), Some(next), "rows stay put");
     assert!(card.origin.y >= token.line.max().y, "{card:?} sits below {:?}", token.line);
@@ -66,7 +66,7 @@ fn docs_render_as_markdown_with_highlighted_code() -> TestResult {
     let token = token(&mut review.ui, &review.handle, &origin, "build")?;
     review.ui.pointer_moved(token.point);
     review.ui.set_modifiers(Modifiers::COMMAND);
-    review.ui.run_until_idle()?;
+    review.ui.play("idle")?;
     let docs = review.ui.bounds_of("definition-card-docs").ok_or_else(|| missing("docs"))?;
     assert!(review.ui.text_bounds("let n = build();").is_some_and(|code| docs.contains(code.center())));
     assert!(review.ui.text_bounds("```").is_none(), "fences are parsed, not shown");
@@ -96,7 +96,7 @@ fn clicking_outside_a_pinned_card_closes_it() -> TestResult {
     let mut review = ReviewHarness::new(document);
     let token = token(&mut review.ui, &review.handle, &origin, "build")?;
     review.press("shift-D");
-    review.ui.run_until_idle()?;
+    review.ui.play("idle")?;
     let card = review.ui.bounds_of("definition-card").ok_or_else(|| missing("definition card"))?;
     review.ui.click(Point::new(card.origin.x + 4.0, card.origin.y + 4.0));
     assert!(review.handle.with(|s| s.definition_card().is_some()), "clicks inside keep it open");
@@ -122,17 +122,17 @@ fn going_back_after_a_modifier_click_returns_to_the_clicked_line_where_it_was_on
     assert!(review.handle.handle_command(DiffReviewCommand::SelectRow(token.row - 5)));
     review.ui.pointer_moved(token.line.center());
     review.ui.scroll(Point::new(0.0, -37.0));
-    review.ui.run_until_idle()?;
+    review.ui.play("idle")?;
     let before = review.ui.bounds_of(&format!("code-{}-New", token.row)).ok_or_else(|| missing("clicked line"))?;
     let point = Point::new(token.point.x, before.center().y);
     review.ui.set_modifiers(Modifiers::COMMAND);
     review.ui.pointer_moved(point);
     review.ui.click(point);
     review.ui.set_modifiers(Modifiers::NONE);
-    review.ui.run_until_idle()?;
+    review.ui.play("idle")?;
     review.assert_selected_line("src/lib.rs", 151)?;
     assert!(review.handle.handle_command(DiffReviewCommand::NavigateBack));
-    review.ui.run_until_idle()?;
+    review.ui.play("idle")?;
     review.assert_selected_line("src/main.rs", 152)?;
     let row = review.handle.selection().get().row.ok_or_else(|| missing("selected row"))?;
     let after = review.ui.bounds_of(&format!("code-{row}-New")).ok_or_else(|| missing("returned line"))?;
