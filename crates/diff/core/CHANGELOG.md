@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.14](https://github.com/jcarver989/diff/compare/clankerdiff-core-v0.10.13...clankerdiff-core-v0.10.14) - 2026-12-16
+
+### Added
+
+- review all branch changes from the merge base ([#192](https://github.com/jcarver989/diff/pull/192))
+
 ## [0.10.13](https://github.com/jcarver989/diff/compare/clankerdiff-core-v0.10.12...clankerdiff-core-v0.10.13) - 2026-12-09
 
 ### Other

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.14](https://github.com/jcarver989/diff/compare/clankerdiff-ratatui-v0.10.13...clankerdiff-ratatui-v0.10.14) - 2026-12-16
+
+### Other
+
+- updated the following local packages: clankerdiff-core, clankerdiff-git, clankerdiff-markdown, clankerdiff-client, clankerdiff-symbols
+
 ## [0.10.13](https://github.com/jcarver989/diff/compare/clankerdiff-ratatui-v0.10.12...clankerdiff-ratatui-v0.10.13) - 2026-12-09
 
 ### Other
