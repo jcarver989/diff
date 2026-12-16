@@ -10,7 +10,7 @@ use clankerdiff_client::{
         shared::{Event, LIVE_PROTOCOL_VERSION},
     },
 };
-use clankerdiff_core::{BaseSelection, Review};
+use clankerdiff_core::{BaseSelection, DiffSide, Review};
 use clankerdiff_git::testing::RepoFixtureBuilder;
 use clankerdiff_server::{ReviewCompletion, ServerOptions};
 #[cfg(feature = "websocket")]
@@ -115,8 +115,16 @@ async fn commit_reviews_start_on_the_first_commit_and_page_to_the_working_tree()
     let state = client.state();
     let snapshot = state.snapshot.as_ref().ok_or("snapshot")?;
     assert_eq!(snapshot.target, ReviewTarget::WorkingTree(DiffScope::Both));
-    assert!(snapshot.commits.is_some());
+    assert!(snapshot.commits.as_ref().is_some_and(|stack| stack.base_commit.is_some()));
     assert!(state.capabilities.repository);
+
+    timeout(WAIT, client.set_target(ReviewTarget::Branch)).await??;
+    let state = client.state();
+    let snapshot = state.snapshot.as_ref().ok_or("branch snapshot")?;
+    assert_eq!(snapshot.target, ReviewTarget::Branch);
+    assert_eq!(snapshot.files[0].source_document(DiffSide::Old).ok_or("base")?.text(), "old\n");
+    assert_eq!(snapshot.files[0].source_document(DiffSide::New).ok_or("worktree")?.text(), "uncommitted\n");
+    assert!(!state.capabilities.repository);
     client.close().await?;
     fixture.server.shutdown().await?;
     Ok(())

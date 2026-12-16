@@ -5,7 +5,7 @@ mod test_result;
 #[path = "support/wait.rs"]
 mod wait;
 
-use clankerdiff_core::{BaseSelection, DiffDocument, DiffScope, RepoPath, RepositoryAction, StageState};
+use clankerdiff_core::{BaseSelection, DiffDocument, DiffScope, RepoPath, RepositoryAction, ReviewTarget, StageState};
 use clankerdiff_fswatch::TreeWatcher;
 use clankerdiff_git::testing::{RepoFixture, RepoFixtureBuilder};
 use clankerdiff_watch::{RepositoryRequest, RepositoryState, RepositoryWatcher, WatchOptions};
@@ -14,6 +14,40 @@ use std::time::Duration;
 use test_result::TestResult;
 use tokio::sync::{mpsc, oneshot, watch};
 use wait::{observe, wait_for, wait_until};
+
+#[tokio::test]
+async fn branch_combines_commits_and_local_edits_and_tracks_the_selected_base() -> TestResult {
+    let repo = RepoFixtureBuilder::new().branch("main").file("a", "original\n").committed().build();
+    repo.git(&["checkout", "-b", "feature"]);
+    repo.commit_file("committed", "first\n", "First");
+    repo.git(&["branch", "earlier"]);
+    repo.commit_file("a", "intermediate\n", "Second");
+    repo.write("staged", "staged\n");
+    repo.git(&["add", "staged"]);
+    repo.write("a", "final\n");
+    repo.write("new", "untracked\n");
+    let watcher = watcher(&repo).await?;
+    let handle = watcher.handle();
+    let mut branch = handle.subscribe(ReviewTarget::Branch).await?;
+    let snapshot = healthy(&branch.borrow())?;
+    assert_eq!(snapshot.target, ReviewTarget::Branch);
+    assert_eq!(added_lines(&snapshot, "committed"), ["first"]);
+    assert_eq!(added_lines(&snapshot, "staged"), ["staged"]);
+    assert_eq!(added_lines(&snapshot, "a"), ["final"]);
+    assert_eq!(added_lines(&snapshot, "new"), ["untracked"]);
+    let a = snapshot.file_index(&RepoPath::new("a")?).ok_or("missing a")?;
+    assert_eq!(snapshot.files[a].hunks[0].lines[0].text.as_ref(), "original");
+
+    handle.set_base(BaseSelection::Ref("earlier".into())).await?;
+    let pinned = healthy(&branch.borrow())?;
+    assert!(added_lines(&pinned, "committed").is_empty());
+    repo.write("a", "original\n");
+    wait_for_snapshot_where(&mut branch, "reverted branch change", |doc| {
+        !doc.files.iter().any(|file| file.path.as_str() == "a")
+    })
+    .await?;
+    Ok(())
+}
 
 #[tokio::test]
 async fn a_worktree_edit_publishes_a_snapshot_with_the_new_hunk() -> TestResult {

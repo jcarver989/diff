@@ -1,9 +1,10 @@
 //! Concrete native Git repository service.
 
-use crate::{GitError, command, command::CatFileBatch, path};
+use crate::{GitError, ReviewStack, command, command::CatFileBatch, path};
 use clankerdiff_core::{
-    DiffDocument, DiffScope, DiffSide, FileDiff, FileStatus, Fingerprint, RepoPath, RepositoryAction, ReviewTarget,
-    SourceDocument, SourceResult, SourceUnavailable, UntrackedFile, parse_porcelain_v1_z,
+    CommitId, CommitStack, DiffDocument, DiffScope, DiffSide, FileDiff, FileStatus, Fingerprint, RepoPath,
+    RepositoryAction, ReviewTarget, SourceDocument, SourceResult, SourceUnavailable, UntrackedFile,
+    parse_porcelain_v1_z,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -65,6 +66,7 @@ struct CapturedSources {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GitRepository {
     root: PathBuf,
+    review_base: Option<CommitId>,
 }
 
 impl GitRepository {
@@ -89,7 +91,7 @@ impl GitRepository {
         let root = parse_root(&output.stdout)?;
         let root =
             tokio::fs::canonicalize(&root).await.map_err(|source| GitError::Io { path: root.clone(), source })?;
-        Ok(Self { root })
+        Ok(Self { root, review_base: None })
     }
 
     /// Returns the canonical worktree root.
@@ -114,6 +116,11 @@ impl GitRepository {
             }
         }
         Ok(directories)
+    }
+
+    #[must_use]
+    pub fn for_review(&self, stack: &CommitStack) -> Self {
+        Self { root: self.root.clone(), review_base: stack.base_commit.clone() }
     }
 
     pub async fn snapshot(&self, target: impl Into<ReviewTarget>) -> Result<DiffDocument, GitError> {
@@ -148,7 +155,7 @@ impl GitRepository {
             };
             let stable = match target {
                 ReviewTarget::Commit(_) => true,
-                ReviewTarget::WorkingTree(_) => {
+                ReviewTarget::Branch | ReviewTarget::WorkingTree(_) => {
                     let final_input = self.load_snapshot_input(&target).await?;
                     let final_locations = self.resolve_content_locations(&final_input).await;
                     let metadata_stable = initial.sources == final_input.sources
@@ -175,6 +182,17 @@ impl GitRepository {
 
     async fn sources(&self, target: &ReviewTarget) -> Result<[Source; 2], GitError> {
         Ok(match target {
+            ReviewTarget::Branch => {
+                let base = match &self.review_base {
+                    Some(id) => Source::Revision(id.to_string()),
+                    None => ReviewStack::new(self.clone())
+                        .update(None)
+                        .await?
+                        .and_then(|stack| stack.base_commit.clone())
+                        .map_or(Source::Empty, |id| Source::Revision(id.to_string())),
+                };
+                [base, Source::Worktree]
+            }
             ReviewTarget::WorkingTree(DiffScope::Unstaged) => [Source::Index, Source::Worktree],
             ReviewTarget::WorkingTree(DiffScope::Staged) => {
                 [self.revision_or_empty("HEAD".to_owned()).await?, Source::Index]
@@ -198,6 +216,13 @@ impl GitRepository {
         let repo_root = self.root.to_str().ok_or(GitError::UnsupportedRepositoryPath)?;
         let (status, document) = match target {
             ReviewTarget::Commit(id) => (Vec::new(), DiffDocument::from_commit_diff(repo_root, id.clone(), &diff)?),
+            ReviewTarget::Branch => {
+                let untracked = self.read_untracked().await?;
+                let mut document =
+                    DiffDocument::from_git_outputs_with_untracked(repo_root, &diff, &[], DiffScope::Both, &untracked)?;
+                document.target = ReviewTarget::Branch;
+                (Vec::new(), document)
+            }
             ReviewTarget::WorkingTree(scope) => {
                 let status = command::run(&self.root, "load status", STATUS_ARGS).await?.stdout;
                 let untracked = if *scope == DiffScope::Staged { Vec::new() } else { self.read_untracked().await? };

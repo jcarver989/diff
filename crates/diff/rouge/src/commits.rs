@@ -105,6 +105,7 @@ fn eyebrow(page: &CommitPage) -> Div {
     let colors = Theme::current().get();
     let (label, tone) = match page.title.kind {
         _ if page.is_working_tree() => ("Uncommitted", colors.text_secondary),
+        _ if page.short_id.is_none() => ("Branch", colors.text_secondary),
         Some(kind) => (kind.label(), kind_color(Some(kind), &colors)),
         None => ("Commit", colors.text_secondary),
     };
@@ -131,7 +132,9 @@ fn facts(page: &CommitPage, palette: ReadSignal<ReviewTheme>) -> Div {
     };
     let commit = match &page.short_id {
         Some(short_id) => fact(IconName::GitCommit, short_id.clone(), true),
-        None => fact(IconName::GitCommit, "Working tree".to_owned(), false),
+        None => {
+            fact(IconName::GitCommit, if page.is_working_tree() { "Working tree" } else { "Branch" }.to_owned(), false)
+        }
     };
     view! {
         <div test_id="commit-preview-facts" flex_none mx=PREVIEW_PADDING_X pt=PREVIEW_GAP pb=PREVIEW_PADDING_BOTTOM

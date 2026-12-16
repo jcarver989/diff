@@ -68,6 +68,12 @@ impl DocumentBuilder {
     }
 
     #[must_use]
+    pub fn with_branch_page(mut self) -> Self {
+        self.stack().base_commit = Some(commit_id(0));
+        self
+    }
+
+    #[must_use]
     pub fn pinned_to(mut self, name: &str) -> Self {
         self.stack().base = BaseSelection::Ref(name.to_owned());
         name.clone_into(&mut self.stack().base_ref);

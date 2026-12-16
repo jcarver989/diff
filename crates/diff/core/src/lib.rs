@@ -34,11 +34,11 @@ pub use keymap::{
 };
 pub use models as model;
 pub use models::{
-    BaseCandidate, BaseHealth, BaseSelection, CommitId, CommitKind, CommitStack, CommitSummary, CommitTitle,
-    DefinitionRequest, DefinitionTarget, DiffDocument, DiffScope, DiffSide, FileDiff, FileStatus, Hunk, LineStat,
-    Lookup, LookupAnswer, LookupFailure, LookupReply, LookupRequest, LookupStatus, LookupUnavailable, ModeChange,
-    PageKind, PageLabel, PatchLine, PatchLineKind, RepoPath, Resolution, ReviewTarget, SourcePath, StageState,
-    TargetLocation, UNCOMMITTED_CHANGES, commit_description,
+    ALL_BRANCH_CHANGES, BaseCandidate, BaseHealth, BaseSelection, CommitId, CommitKind, CommitStack, CommitSummary,
+    CommitTitle, DefinitionRequest, DefinitionTarget, DiffDocument, DiffScope, DiffSide, FileDiff, FileStatus, Hunk,
+    LineStat, Lookup, LookupAnswer, LookupFailure, LookupReply, LookupRequest, LookupStatus, LookupUnavailable,
+    ModeChange, PageKind, PageLabel, PatchLine, PatchLineKind, RepoPath, Resolution, ReviewTarget, SourcePath,
+    StageState, TargetLocation, UNCOMMITTED_CHANGES, commit_description,
 };
 pub use parser::{
     GitStatusEntry, UntrackedFile, parse_detached_git_diff, parse_git_diff, parse_git_diff_with_path_mapper,

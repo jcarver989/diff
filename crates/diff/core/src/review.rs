@@ -112,17 +112,17 @@ impl Review {
     }
 
     pub fn comments(&self) -> impl DoubleEndedIterator<Item = &ReviewComment> {
-        self.comments.iter().filter(|comment| comment.target.commit() == self.target.commit())
+        self.comments.iter().filter(|comment| comment.target.same_page(&self.target))
     }
 
     #[must_use]
     pub fn count_for(&self, target: &ReviewTarget) -> usize {
-        self.comments.iter().filter(|comment| comment.target.commit() == target.commit()).count()
+        self.comments.iter().filter(|comment| comment.target.same_page(target)).count()
     }
 
     #[must_use]
-    pub fn targets_commits(&self) -> bool {
-        self.comments.iter().any(|comment| comment.target.commit().is_some())
+    pub(crate) fn needs_page_headings(&self) -> bool {
+        self.comments.iter().any(|comment| comment.target.scope().is_none())
     }
 
     /// Returns comments associated with a path.
@@ -168,7 +168,7 @@ impl Review {
         }
 
         for comment in &mut self.comments {
-            if comment.target.commit() != self.target.commit() {
+            if !comment.target.same_page(&self.target) {
                 continue;
             }
             let matched = candidates
@@ -239,14 +239,15 @@ impl Default for AgentFeedbackOptions {
 impl AgentFeedbackOptions {
     #[must_use]
     pub fn for_commits(commits: Arc<CommitStack>) -> Self {
-        Self {
-            intro: format!(
+        let intro = if commits.base_commit.is_some() {
+            format!("I'm reviewing changes since `{}`. Here are my comments:", commits.base_ref)
+        } else {
+            format!(
                 "I'm reviewing the commits since `{}` one at a time, followed by the uncommitted changes. Here are my comments:",
                 commits.base_ref
-            ),
-            commits: Some(commits),
-            ..Self::default()
-        }
+            )
+        };
+        Self { intro, commits: Some(commits), ..Self::default() }
     }
 }
 
@@ -260,7 +261,7 @@ pub fn format_review(review: &Review, options: &AgentFeedbackOptions) -> String 
     let mut comments: Vec<&ReviewComment> =
         review.comments.iter().filter(|comment| options.include_outdated || !comment.outdated).collect();
     let commits = options.commits.as_deref();
-    let paged = review.targets_commits();
+    let paged = review.needs_page_headings();
     comments.sort_by(|left, right| {
         page_order(left, commits)
             .cmp(&page_order(right, commits))
@@ -272,11 +273,11 @@ pub fn format_review(review: &Review, options: &AgentFeedbackOptions) -> String 
 
     let mut out = options.intro.clone();
     let file_heading = if paged { "###" } else { "##" };
-    let mut page: Option<Option<&CommitId>> = None;
+    let mut page: Option<&ReviewTarget> = None;
     let mut current: Option<&RepoPath> = None;
     for comment in comments {
-        if paged && page != Some(comment.target.commit()) {
-            page = Some(comment.target.commit());
+        if paged && !page.is_some_and(|current| current.same_page(&comment.target)) {
+            page = Some(&comment.target);
             current = None;
             let _ = write!(out, "\n\n## {}", comment.target.label(commits));
         }

@@ -42,6 +42,8 @@ pub struct CommitSummary {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommitStack {
     pub base_ref: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_commit: Option<CommitId>,
     #[serde(default)]
     pub base: BaseSelection,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -71,12 +73,13 @@ impl CommitStack {
 
     #[must_use]
     pub fn page_count(&self) -> usize {
-        self.commits.len() + 1
+        self.commits.len() + 1 + usize::from(self.base_commit.is_some())
     }
 
     #[must_use]
     pub fn page_index(&self, target: &ReviewTarget) -> Option<usize> {
         match target {
+            ReviewTarget::Branch => self.base_commit.as_ref().map(|_| self.commits.len() + 1),
             ReviewTarget::WorkingTree(_) => Some(self.commits.len()),
             ReviewTarget::Commit(id) => self.commits.iter().position(|commit| &commit.id == id),
         }
@@ -86,7 +89,8 @@ impl CommitStack {
     pub fn page(&self, index: usize, scope: DiffScope) -> Option<ReviewTarget> {
         match self.commits.get(index) {
             Some(commit) => Some(ReviewTarget::Commit(commit.id.clone())),
-            None => (index == self.commits.len()).then_some(ReviewTarget::WorkingTree(scope)),
+            None if index == self.commits.len() => Some(ReviewTarget::WorkingTree(scope)),
+            None => (index < self.page_count()).then_some(ReviewTarget::Branch),
         }
     }
 }
