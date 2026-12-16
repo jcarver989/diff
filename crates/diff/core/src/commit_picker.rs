@@ -30,7 +30,7 @@ impl CommitPage {
 
     #[must_use]
     pub fn id_label(&self) -> &str {
-        self.short_id.as_deref().unwrap_or("working tree")
+        self.short_id.as_deref().unwrap_or(if self.is_working_tree() { "working tree" } else { "branch" })
     }
 }
 

@@ -681,6 +681,28 @@ async fn review_bases_fall_back_to_head_without_a_default_branch() -> Result<(),
 }
 
 #[tokio::test]
+async fn auto_excludes_upstream_commits_after_rebasing_onto_the_remote_default() -> Result<(), Box<dyn Error>> {
+    let (repo, mut review) = review_repo("main").await;
+    repo.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    repo.git(&["checkout", "-b", "feature"]);
+    repo.commit_file("feature.txt", "work", "On feature");
+    let before = stack(&mut review).await?;
+    assert_eq!(subjects(&before), ["On feature"]);
+
+    repo.git(&["checkout", "-b", "upstream", "main"]);
+    repo.commit_file("a.txt", "upstream", "On main");
+    repo.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    repo.git(&["checkout", "feature"]);
+    assert_eq!(subjects(stack(&mut review).await?.as_ref()), ["On feature"]);
+
+    repo.git(&["rebase", "origin/main"]);
+    let rebased = stack(&mut review).await?;
+    assert_eq!(subjects(&rebased), ["On feature"]);
+    assert_eq!(rebased.base_health(), BaseHealth::Ok);
+    Ok(())
+}
+
+#[tokio::test]
 async fn review_bases_stay_anchored_while_the_branch_moves() -> Result<(), Box<dyn Error>> {
     let (repo, mut review) = review_repo("main").await;
     review.update(None).await?;

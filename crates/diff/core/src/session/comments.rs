@@ -203,7 +203,7 @@ impl ReviewSession {
     #[must_use]
     pub fn submission(&self) -> ReviewSubmission {
         match self.commits() {
-            Some(commits) if self.review.targets_commits() => {
+            Some(commits) if self.review.needs_page_headings() => {
                 self.review.submission_with(&AgentFeedbackOptions::for_commits(Arc::clone(commits)))
             }
             _ => self.review.submission(),

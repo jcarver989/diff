@@ -277,7 +277,7 @@ impl RepositoryActor {
             .keys()
             .filter(|target| **target != self.target)
             .chain([&self.target])
-            .filter(|target| target.scope().is_some())
+            .filter(|target| target.commit().is_none())
             .cloned()
             .collect::<Vec<_>>();
         for target in targets {
@@ -298,9 +298,14 @@ impl RepositoryActor {
             .subscriptions
             .iter()
             .chain([(&self.target, &self.state_tx)])
-            .filter(|(target, _)| all_targets || target.commit().is_some());
+            .filter(|(target, _)| (all_targets && **target != ReviewTarget::Branch) || target.commit().is_some());
         for (_, state) in pages {
             state.send_if_modified(|current| current.replace_commits(commits.as_ref()));
+        }
+        if all_targets
+            && (self.target == ReviewTarget::Branch || self.subscriptions.contains_key(&ReviewTarget::Branch))
+        {
+            self.reload(&ReviewTarget::Branch, &Ok(commits.clone()), true).await?;
         }
         Ok(commits)
     }
@@ -347,6 +352,9 @@ async fn load(
     commits: Option<Arc<CommitStack>>,
     retry: bool,
 ) -> Result<Loaded, GitError> {
+    let branch =
+        commits.as_deref().filter(|_| *target == ReviewTarget::Branch).map(|stack| repository.for_review(stack));
+    let repository = branch.as_ref().unwrap_or(repository);
     let snapshot = async {
         if retry {
             return repository.snapshot_with_sources(target.clone()).await;

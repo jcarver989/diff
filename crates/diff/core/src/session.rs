@@ -1,8 +1,9 @@
 use crate::{
-    CommitPage, CommitStack, CommitTitle, ContentProjection, DiffDocument, DiffPresentation, DiffReviewCommand,
-    DiffReviewEvent, DiffScope, DiffSide, FileDiff, Layout, LineAnchor, PageLabel, PresentationOptions, PresentedCell,
-    PresentedRow, RepoPath, Review, ReviewCommand, ReviewTarget, RowId, SourceFocus, SourceLocation, SourcePath,
-    TargetLocation, UNCOMMITTED_CHANGES, ViewMode, commit_description, commit_picker::format_age,
+    ALL_BRANCH_CHANGES, CommitPage, CommitStack, CommitTitle, ContentProjection, DiffDocument, DiffPresentation,
+    DiffReviewCommand, DiffReviewEvent, DiffScope, DiffSide, FileDiff, Layout, LineAnchor, PageLabel,
+    PresentationOptions, PresentedCell, PresentedRow, RepoPath, Review, ReviewCommand, ReviewTarget, RowId,
+    SourceFocus, SourceLocation, SourcePath, TargetLocation, UNCOMMITTED_CHANGES, ViewMode, commit_description,
+    commit_picker::format_age,
 };
 use navigation::{Navigation, PendingReference};
 use std::{ops::Range, sync::Arc, time::Duration};
@@ -129,12 +130,17 @@ impl ReviewSession {
             .iter()
             .map(|commit| (ReviewTarget::Commit(commit.id.clone()), Some(commit)))
             .chain([(working_tree, None)])
+            .chain(commits.base_commit.as_ref().map(|_| (ReviewTarget::Branch, None)))
             .enumerate()
             .map(|(index, (target, commit))| {
                 let is_current = current == Some(index);
                 let stat =
                     commit.and_then(|commit| commit.stat).or_else(|| is_current.then(|| self.document.line_stat()));
-                let subject = commit.map_or(UNCOMMITTED_CHANGES, |commit| commit.subject.as_str());
+                let subject = match commit {
+                    Some(commit) => commit.subject.as_str(),
+                    None if target == ReviewTarget::Branch => ALL_BRANCH_CHANGES,
+                    None => UNCOMMITTED_CHANGES,
+                };
                 CommitPage {
                     number: index + 1,
                     short_id: commit.map(|commit| commit.id.short().to_owned()),

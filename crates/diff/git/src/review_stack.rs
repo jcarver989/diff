@@ -40,6 +40,7 @@ struct Refs {
     head: Option<CommitId>,
     branches: Vec<Tip>,
     default: Option<Tip>,
+    default_is_remote: bool,
     pin: Option<Tip>,
 }
 
@@ -93,6 +94,7 @@ impl GitRepository {
         .await?;
         let mut branches = Vec::new();
         let mut default = None;
+        let mut default_is_remote = false;
         let mut priority = BASE_REFS.len();
         for line in String::from_utf8_lossy(&output.stdout).lines() {
             let fields: Vec<_> = line.split('\t').collect();
@@ -104,6 +106,7 @@ impl GitRepository {
             {
                 priority = rank;
                 default = Some(tip.clone());
+                default_is_remote = full.starts_with("refs/remotes/");
             }
             if link.is_empty() {
                 branches.push(tip);
@@ -120,7 +123,7 @@ impl GitRepository {
                 .map(|oid| Tip { name: name.to_owned(), oid, head: branches.iter().any(|b| b.head && b.name == name) }),
             _ => None,
         };
-        Ok(Refs { head, branches, default, pin })
+        Ok(Refs { head, branches, default, default_is_remote, pin })
     }
 
     async fn stack_at(&self, anchor: &Anchor, head: &CommitId) -> Result<CommitStack, GitError> {
@@ -135,6 +138,7 @@ impl GitRepository {
             self.commit_count(&range).await?.saturating_sub(commits.len())
         };
         Ok(CommitStack {
+            base_commit: Some(anchor.commit.clone()),
             base_ref: anchor.branch.clone().unwrap_or_else(|| anchor.commit.short().to_owned()),
             commits,
             omitted_commits,
@@ -189,17 +193,16 @@ impl GitRepository {
             };
             Ok(fork.clone().map(|commit| Anchor { commit, branch: tip.branch }))
         };
-        let preferred = resolve(preferred).await?;
-        let missing = selection.pinned().filter(|_| preferred.is_none());
+        let default = resolve(refs.default.as_ref().map(Tip::anchor)).await?;
+        let selected = match (selection, &default) {
+            (BaseSelection::Auto, Some(remote)) if refs.default_is_remote => Some(remote.clone()),
+            _ => resolve(preferred).await?,
+        };
+        let missing = selection.pinned().filter(|_| selected.is_none());
         if explicit && let Some(name) = missing {
             return Err(GitError::UnknownBase { name: name.into() });
         }
-        let anchor = match preferred {
-            Some(anchor) => anchor,
-            None => resolve(refs.default.as_ref().map(Tip::anchor))
-                .await?
-                .unwrap_or_else(|| Anchor { commit: head.clone(), branch: None }),
-        };
+        let anchor = selected.or(default).unwrap_or_else(|| Anchor { commit: head.clone(), branch: None });
         let mut stack = self.stack_at(&anchor, head).await?;
         stack.base = selection.clone();
         stack.missing_pin = missing.is_some();

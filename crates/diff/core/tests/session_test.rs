@@ -585,6 +585,25 @@ fn commit_pages_describe_each_commit_and_the_working_tree() -> Result<(), Box<dy
 }
 
 #[test]
+fn the_branch_page_keeps_its_comments_separate_from_uncommitted_changes() -> Result<(), Box<dyn Error>> {
+    let builder = DocumentBuilder::new().with_branch_page().commit("First").changed("a", "old", "new");
+    let branch = builder.clone().target(ReviewTarget::Branch).build();
+    let mut session = ReviewSession::new(branch.clone());
+    let anchor = LineAnchor::for_line(&branch.files[0], DiffSide::New, 0, 1).ok_or("anchor")?;
+    session.review_mut().add_comment_with_context(anchor, "new", "check this");
+    let pages = session.commit_pages(Duration::ZERO).ok_or("pages")?;
+    assert_eq!(pages[2].subject, "All branch changes");
+    assert!(pages[2].current);
+    assert_eq!((pages[1].comments, pages[2].comments), (0, 1));
+    assert_eq!(session.stepped_target(-1), Some(DiffScope::Both.into()));
+    session.set_document(builder.build());
+    assert_eq!(session.review().comments().count(), 0);
+    assert_eq!(session.page_target(2), Some(ReviewTarget::Branch));
+    assert!(session.submission().formatted.contains("All branch changes"));
+    Ok(())
+}
+
+#[test]
 fn commit_submissions_group_comments_by_page() -> Result<(), Box<dyn Error>> {
     let mut session = ReviewSession::new(page(DiffScope::Both, "z.rs", "wt"));
     for (target, path, body) in [

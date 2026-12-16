@@ -224,7 +224,7 @@ fn base(handle: &ReviewHandle, model: &Model) -> Option<Div> {
         <list_row test_id="choose-base" min_w=0.0
                   on_click=run(handle, &base.control)>
             {Icon::new(IconName::GitBranch, Ink::Muted).size(tokens::ICON_SIZE_SMALL)}
-            <text small no_wrap muted>"since"</text>
+            {(!model.compact).then(|| view! { <text small no_wrap muted>"since"</text> })}
             <div test_id="base-label" flex_none max_w=MAX_BASE_LABEL_WIDTH overflow_hidden>
                 <text small truncate font=CODE_FONT
                       color={move || { let c = theme.get(); if missing { c.destructive } else { c.text } }}>
@@ -276,7 +276,7 @@ fn commit_trigger(handle: &ReviewHandle, model: &Model, label: &PageLabel, choos
     let subject = label.subject().map(|subject| {
         view! {
             <div test_id="commit-subject" flex_grow=0.0 flex_shrink=1.0 min_w=0.0 overflow_hidden>
-                <text body no_wrap primary>{subject.to_owned()}</text>
+                <text body truncate primary>{subject.to_owned()}</text>
             </div>
         }
     });
