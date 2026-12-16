@@ -40,7 +40,7 @@ async fn branch_combines_commits_and_local_edits_and_tracks_the_selected_base() 
 
     handle.set_base(BaseSelection::Ref("earlier".into())).await?;
     let pinned = healthy(&branch.borrow())?;
-    assert!(added_lines(&pinned, "committed").is_empty());
+    assert_eq!(pinned.file_index(&RepoPath::new("committed")?), None);
     repo.write("a", "original\n");
     wait_for_snapshot_where(&mut branch, "reverted branch change", |doc| {
         !doc.files.iter().any(|file| file.path.as_str() == "a")
