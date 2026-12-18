@@ -187,6 +187,7 @@ impl ReviewController {
             syntax: signal(0),
             reveal: signal(None),
             viewport: stored(None),
+            reading: None,
             picker: stored(None),
             commit_anchor: anchor(),
             base_anchor: anchor(),
@@ -303,6 +304,7 @@ pub struct ReviewHandle {
     syntax: Signal<u64>,
     reveal: Signal<Option<(usize, Align)>>,
     viewport: Stored<Option<Viewport>>,
+    pub(crate) reading: Option<Stored<Option<(ViewportAnchor, f32)>>>,
     picker: Stored<Option<SearchPickerHandle>>,
     commit_anchor: Anchor,
     base_anchor: Anchor,
@@ -404,6 +406,26 @@ impl ReviewHandle {
 
     pub(crate) fn bind_viewport(&self, viewport: Viewport) {
         self.viewport.set(Some(viewport));
+        let Some(reading) = self.reading else { return };
+        let list = viewport.diff;
+        let handle = *self;
+        if let Some((anchor, offset)) = reading.get() {
+            handle.with(|state| {
+                let range = state.session.visible_range();
+                if let Some(row) = anchor.resolve(state.session.presentation(), range.clone()) {
+                    list.scroll_to_row_offset(row - range.start, offset);
+                }
+            });
+        }
+        effect(move || {
+            handle.projection.get();
+            if let Some((index, offset)) = list.row_offset() {
+                let anchor = handle.with(|state| {
+                    ViewportAnchor::capture(state.session.presentation(), state.session.visible_range().start + index)
+                });
+                reading.set(anchor.map(|anchor| (anchor, offset)));
+            }
+        });
     }
 
     pub(crate) fn reveal_row(&self) -> ReadSignal<Option<(usize, Align)>> {

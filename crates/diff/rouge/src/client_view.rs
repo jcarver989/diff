@@ -1,6 +1,6 @@
 use crate::{DiffViewerOptions, ReviewController, ReviewHandle, ReviewOutput, diff_view};
 use clankerdiff_client::{ClientState, ConnectionState};
-use clankerdiff_core::{DiffDocument, DiffReviewCommand, LookupReply, RepoPath};
+use clankerdiff_core::{DiffDocument, DiffReviewCommand, LookupReply, RepoPath, ViewportAnchor};
 use clankerdiff_ui_core::ReviewTheme;
 use rouge_core::{Color, Styled, Theme, View, div, dynamic, show, view};
 use rouge_reactive::{Signal, Stored, batch, signal, stored};
@@ -24,6 +24,12 @@ impl DiffClientView {
             snapshot: stored(None),
             files: stored(None),
         }
+    }
+
+    #[must_use]
+    pub fn remember_viewport(mut self, position: Stored<Option<(ViewportAnchor, f32)>>) -> Self {
+        self.review.reading = Some(position);
+        self
     }
 
     pub fn set_state(&self, state: &ClientState) {

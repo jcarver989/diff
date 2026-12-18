@@ -2,8 +2,8 @@ use clankerdiff_client::{ClientState, ConnectionState};
 use clankerdiff_core::{DiffReviewCommand, DiffReviewEvent, RepoPath, ReviewCapabilities, testing::DocumentBuilder};
 use clankerdiff_rouge::{DiffClientView, DiffViewerOptions, ReviewOutput};
 use clankerdiff_ui_core::ReviewTheme;
-use rouge_core::{Size, testing::TestUiBuilder};
-use rouge_reactive::Runtime;
+use rouge_core::{Point, Size, switch, testing::TestUiBuilder};
+use rouge_reactive::{Runtime, signal, stored};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 #[test]
@@ -70,5 +70,40 @@ fn loaded_view_fills_the_window() -> Result<(), Box<dyn std::error::Error>> {
     let viewer = ui.bounds_of("diff-viewer").ok_or("diff viewer is not mounted")?;
     assert_eq!(viewer.size, Size::new(1024.0, 768.0));
     ui.center_of("diff-row-1")?;
+    Ok(())
+}
+
+#[test]
+fn remounting_the_review_keeps_the_same_line_and_offset() -> Result<(), Box<dyn std::error::Error>> {
+    let _runtime = Runtime::new().enter();
+    let (mut ui, mount) = TestUiBuilder::default().size(1024.0, 768.0).build_with(|| {
+        let position = stored(None);
+        let mount = signal(false);
+        let view = switch(
+            move || mount.get(),
+            move |_| {
+                let client = DiffClientView::mount(ReviewTheme::default(), DiffViewerOptions::default(), |_| {})
+                    .remember_viewport(position);
+                client.set_state(&ClientState {
+                    snapshot: Some(DocumentBuilder::new().changed("src/lib.rs", "old\n", &"new\n".repeat(100)).build()),
+                    files: None,
+                    connection: ConnectionState::Connected,
+                    capabilities: ReviewCapabilities::default(),
+                    error: None,
+                });
+                client.view()
+            },
+        );
+        (view, mount)
+    });
+    ui.run_until_idle()?;
+    let before = ui.center_of("diff-row-24")?;
+    ui.scroll_on("diff-pane", Point::new(0.0, -237.0))?;
+    ui.run_until_idle()?;
+    let reading = ui.center_of("diff-row-24")?;
+    assert!(reading.y < before.y);
+    mount.toggle();
+    ui.run_until_idle()?;
+    assert_eq!(ui.center_of("diff-row-24")?, reading);
     Ok(())
 }

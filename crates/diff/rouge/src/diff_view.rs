@@ -162,7 +162,6 @@ fn bind_navigation(
     range: Memo<Range<usize>>,
     visible: Signal<Range<usize>>,
 ) {
-    handle.bind_viewport(Viewport { diff: list, files, visible });
     let requests = handle.reveal_row();
     effect(move || {
         if let Some((row, align)) = requests.get() {
@@ -177,6 +176,7 @@ fn bind_navigation(
             }
         }
     });
+    handle.bind_viewport(Viewport { diff: list, files, visible });
 }
 
 impl Viewport {
