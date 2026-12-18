@@ -8,6 +8,7 @@ use clankerdiff_core::{
 };
 use clankerdiff_markdown::MarkdownDocument;
 use clankerdiff_ui_core::{DiffPalette, ReviewTheme, Rgba};
+use rouge_core::access::Role;
 use rouge_core::{
     Align, Anchor, AnyView, Canvas, Color, Cursor, Div, Ink, Measure, Painter, Point, Quad, Rect, RectFence, Size,
     SpanFence, SpanStyle, Styled, TextHit, TextRun, Theme, Underline, View, VirtualListHandle, VirtualSource, anchor,
@@ -356,8 +357,10 @@ fn line(handle: &ReviewHandle, index: usize, row: &PresentedRow, flow: Flow, hov
         })
         .element({
             let columns = columns.clone();
+            let number = row.primary_cell().and_then(PresentedCell::line_number);
+            let label = number.map_or_else(|| format!("Diff row {}", index + 1), |n| format!("Select line {n}"));
             move |div| {
-                div.on_click(move |event| {
+                div.role(Role::Button).access_label(label).on_click(move |event| {
                     if definition_card::links(event.modifiers) {
                         return;
                     }
@@ -813,7 +816,7 @@ fn header(handle: &ReviewHandle, index: usize, id_prefix: &str) -> Div {
         preview_toggle(&handle, index, info.source_label.is_some(), presentation == FilePresentation::Markdown, test_id)
     });
     view! {
-        <div test_id={test_id("diff-file-header")} h=HEADER_HEIGHT w_full flex row items_center
+        <div test_id={test_id("diff-file-header")} role=Role::Button access_label={format!("Select {}", info.name)} h=HEADER_HEIGHT w_full flex row items_center
              border_t=px(if info.after_header { 0.0 } else { HAIRLINE }) border_b=HAIRLINE border_color=rule
              bg=band(|p| p.foreground.mix(p.background, 10)) cursor=Cursor::Pointer overflow_hidden
              on_click={move |_| {

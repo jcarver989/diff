@@ -13,6 +13,7 @@ use clankerdiff_symbols::{DefinitionCard, DocumentSyntax, NameLookup};
 use clankerdiff_ui_core::ReviewTheme;
 pub(crate) use overlay::open_until_dismissed;
 use overlay::{Overlay, OverlayKind, PickerCommand};
+use rouge_core::access::Role;
 use rouge_core::{
     Align, Anchor, BuildCx, Key, KeyEvent, Point, Styled, View, VirtualListHandle, anchor, div, dynamic, focus_handle,
     view,
@@ -683,7 +684,7 @@ impl<T: View, U: FnOnce() -> T + 'static> View for ReviewView<U> {
             }
         });
         view! {
-            <div test_id="diff-viewer" size_full relative focusable track_focus=focus anchor=frame autofocus
+            <div test_id="diff-viewer" role=Role::Group access_label="Diff viewer" size_full relative focusable track_focus=focus anchor=frame autofocus
                  on_action={move |action: &RunCommand| {
                      handle.handle_command(action.0.clone());
                  }}

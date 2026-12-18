@@ -267,11 +267,18 @@ fn toggling_wrap_restores_single_line_rows_and_reports_the_preference() -> TestR
     assert_eq!(review.ui.bounds_of_all(&format!("code-{row}-New:continuation")), Vec::<Rect>::new());
     assert!(review.outputs().contains(&ReviewOutput::WrapChanged(false)));
 
+    review.assert_hidden("toggle-wrap");
+    review.click("diff-display")?;
+    review.ui.run_until_idle()?;
     review.click("toggle-wrap")?;
     review.ui.advance(0.0);
     assert!(review.handle.status().get().wrap);
     assert_eq!(bounds(&mut review.ui, &format!("diff-row-{row}"))?.size, wrapped.size);
     assert!(review.outputs().contains(&ReviewOutput::WrapChanged(true)));
+    review.click("layout-split")?;
+    assert_eq!(review.handle.status().get().view_mode, ViewMode::Split);
+    review.click("layout-auto")?;
+    assert_eq!(review.handle.status().get().view_mode, ViewMode::Auto);
     Ok(())
 }
 
