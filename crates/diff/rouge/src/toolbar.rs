@@ -26,6 +26,7 @@ struct Model {
     files_mode: FilesMode,
     changes: usize,
     split: bool,
+    file_title: bool,
     compact: bool,
     flags: Flags,
     error: Option<String>,
@@ -80,6 +81,7 @@ pub(crate) fn toolbar(handle: &ReviewHandle) -> impl View {
                     files_mode: status.files_mode,
                     changes: session.document().files.len(),
                     split,
+                    file_title: width >= MIN_SPLIT_TOOLBAR_WIDTH && sidebar.get() >= tokens::COLUMN_WIDTH,
                     compact: room < COMPACT_TOOLBAR_WIDTH,
                     flags: Flags {
                         browsable: status.context.browsable,
@@ -134,12 +136,23 @@ fn bar(handle: &ReviewHandle, model: &Model) -> Div {
 }
 
 fn files_controls(handle: &ReviewHandle, model: &Model) -> Vec<AnyView> {
-    let toggle = model
-        .toolbar
-        .files
-        .iter()
-        .find(|control| matches!(control.kind, ControlKind::Sidebar { .. }))
-        .map(|toggle| control(handle, model, toggle, None));
+    let toggle =
+        model.toolbar.files.iter().find(|control| matches!(control.kind, ControlKind::Sidebar { .. })).map(|toggle| {
+            if model.file_title {
+                let control = button("File tree")
+                    .icon(IconName::List)
+                    .tooltip(toggle.tooltip.clone())
+                    .control_size(ControlSize::Small)
+                    .variant(ButtonVariant::Ghost)
+                    .selected(toggle.selected)
+                    .test_id("toggle-sidebar")
+                    .disabled(!model.enabled(&toggle.command))
+                    .on_click(run(handle, toggle));
+                Styled::selected(control, |style| style.bg(Ground::AccentTint).text_color(Ink::Accent)).into_any()
+            } else {
+                control(handle, model, toggle, None)
+            }
+        });
     let switcher = model.flags.browsable.then(|| {
         let segments = [FilesMode::Diff, FilesMode::Browse].map(|mode| {
             let command = C::SetFilesMode(mode);
@@ -154,6 +167,9 @@ fn files_controls(handle: &ReviewHandle, model: &Model) -> Vec<AnyView> {
                 <segment test_id=id label icon=icon detail?=detail selected={model.files_mode == mode}
                          disabled={!model.enabled(&command)}
                          on_click={move || {
+                             if handle.status().get_untracked().sidebar_collapsed {
+                                 handle.handle_command(C::ToggleSidebar);
+                             }
                              handle.handle_command(command.clone());
                          }}/>
             }
@@ -393,16 +409,20 @@ fn run(handle: &ReviewHandle, item: &ToolbarControl) -> impl Fn() + Clone + 'sta
 
 fn control(handle: &ReviewHandle, model: &Model, item: &ToolbarControl, icon_size: Option<f32>) -> AnyView {
     let (id, icon) = control_icon(item.kind);
-    view! {
+    let control = view! {
         <icon_button test_id=id icon=icon label={item.tooltip.clone()} icon_size?=icon_size selected=item.selected
                      disabled={!model.enabled(&item.command)} on_click=run(handle, item)/>
+    };
+    if matches!(item.kind, ControlKind::Sidebar { .. }) {
+        Styled::selected(control, |style| style.bg(Ground::AccentTint).text_color(Ink::Accent)).into_any()
+    } else {
+        control.into_any()
     }
-    .into_any()
 }
 
 const fn control_icon(kind: ControlKind) -> (&'static str, IconName) {
     match kind {
-        ControlKind::Sidebar { .. } => ("toggle-sidebar", IconName::PanelLeft),
+        ControlKind::Sidebar { .. } => ("toggle-sidebar", IconName::List),
         ControlKind::AllFiles { collapsed: true } => ("toggle-all-files", IconName::ChevronsUpDown),
         ControlKind::AllFiles { collapsed: false } => ("toggle-all-files", IconName::ChevronsDownUp),
         ControlKind::Back => ("navigate-back", IconName::ArrowLeft),

@@ -14,6 +14,19 @@ use rouge_core::{
 use std::{error::Error, fmt::Write, io, sync::Arc};
 
 #[test]
+fn the_file_tree_control_stays_in_place_when_the_panel_closes() -> TestResult {
+    let mut review = ReviewHarness::new(common::document());
+    let before = review.ui.rect_of("toggle-sidebar")?;
+    review.click("toggle-sidebar")?;
+    review.assert_hidden("files-panel");
+    assert_eq!(review.ui.rect_of("toggle-sidebar")?, before);
+    review.click("toggle-sidebar")?;
+    review.assert_visible("files-panel");
+    assert_eq!(review.ui.rect_of("toggle-sidebar")?, before);
+    Ok(())
+}
+
+#[test]
 fn split_and_unified_render_the_same_patch_and_target_the_correct_side() -> TestResult {
     let doc = DocumentBuilder::new().changed("src/lib.rs", "let old = 1;\n", "let new = 2;\n").build();
     let mut review = ReviewHarness::new(doc);

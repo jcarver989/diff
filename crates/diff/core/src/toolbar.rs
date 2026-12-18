@@ -70,7 +70,7 @@ impl Toolbar {
                     ControlKind::Sidebar { hidden },
                     DiffReviewCommand::ToggleSidebar,
                     &text,
-                    false,
+                    !hidden,
                 ));
             }
             if diff_view {

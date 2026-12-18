@@ -42,11 +42,12 @@ pub(super) fn header(handle: &MarkdownHandle) -> impl View {
     let handle = *handle;
     let leading = move || {
         let toggle = handle.outline_available().then(|| {
-            view! {
-                <icon_button test_id="markdown-outline-toggle" icon=IconName::PanelLeft label="Toggle outline"
+            let control = view! {
+                <icon_button test_id="markdown-outline-toggle" icon=IconName::List label="Toggle outline"
                              selected={move || !handle.outline_collapsed.get()}
                              on_click={move || handle.toggle_outline()}/>
-            }
+            };
+            Styled::selected(control, |style| style.bg(Ground::AccentTint).text_color(Ink::Accent))
         });
         view! {
             <div flex_1 min_w=0.0 flex row items_center gap=Space::X2>

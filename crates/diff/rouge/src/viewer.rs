@@ -34,6 +34,7 @@ pub struct RunCommand(pub DiffReviewCommand);
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DiffViewerOptions {
     pub sidebar_width: Option<f32>,
+    pub sidebar_collapsed: bool,
     pub auto_split_width: f32,
     pub themes: bool,
     pub review_bar: bool,
@@ -45,6 +46,7 @@ impl Default for DiffViewerOptions {
     fn default() -> Self {
         Self {
             sidebar_width: None,
+            sidebar_collapsed: false,
             auto_split_width: 900.0,
             themes: true,
             review_bar: true,
@@ -148,7 +150,7 @@ impl ReviewController {
             sidebar,
             browse: None,
             pane: ViewerPane::Diff,
-            sidebar_collapsed: false,
+            sidebar_collapsed: options.sidebar_collapsed,
             wrap: options.wrap,
             capabilities: ReviewCapabilities::default(),
             repository_pending: false,
