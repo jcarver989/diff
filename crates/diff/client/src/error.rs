@@ -1,7 +1,8 @@
 use crate::protocol::shared::{ProtocolError, RemoteError};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Error)]
 pub enum ClientError {
     #[error("connection closed")]
     Disconnected,

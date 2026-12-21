@@ -2,6 +2,7 @@ use crate::{
     ClientError, DiffDocument, DiffScope, RemoteError, RepoPath, ReviewCapabilities, ReviewTarget,
     protocol::{client::capabilities, server::ServerEvent, shared::Event},
 };
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -29,14 +30,14 @@ impl From<DiffScope> for ClientOptions {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub enum ConnectionState {
     Connecting,
     Connected,
     Failed(ClientError),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ClientState {
     pub snapshot: Option<Arc<DiffDocument>>,
     pub files: Option<Arc<[RepoPath]>>,
@@ -77,6 +78,16 @@ impl ClientState {
     fn refresh_capabilities(&mut self) {
         let connected = matches!(self.connection, ConnectionState::Connected);
         self.capabilities = capabilities(connected, self.snapshot.as_deref());
+    }
+
+    #[must_use]
+    pub fn same_snapshot(&self, other: &Self) -> bool {
+        same(self.snapshot.as_ref(), other.snapshot.as_ref())
+    }
+
+    #[must_use]
+    pub fn same_files(&self, other: &Self) -> bool {
+        same(self.files.as_ref(), other.files.as_ref())
     }
 
     #[must_use]
@@ -127,8 +138,8 @@ impl PartialEq for ClientState {
         self.connection == other.connection
             && self.capabilities == other.capabilities
             && self.error == other.error
-            && same(self.snapshot.as_ref(), other.snapshot.as_ref())
-            && same(self.files.as_ref(), other.files.as_ref())
+            && self.same_snapshot(other)
+            && self.same_files(other)
     }
 }
 

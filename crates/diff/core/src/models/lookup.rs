@@ -31,7 +31,7 @@ pub enum LookupAnswer {
     Source(Arc<SourceDocument>),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub enum LookupReply {
     Definition { token: u64, request: DefinitionRequest, resolution: Resolution },
     Source { token: u64, path: SourcePath, result: Result<Arc<SourceDocument>, String> },

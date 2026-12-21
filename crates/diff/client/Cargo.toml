@@ -18,6 +18,7 @@ websocket = ["dep:tokio-tungstenite", "dep:gloo-net", "dep:rand", "dep:js-sys"]
 clankerdiff-core.workspace = true
 clankerdiff-protocol.workspace = true
 async-channel.workspace = true
+serde.workspace = true
 futures-util = { version = "0.3.31", features = ["sink"] }
 http.workspace = true
 tokio = { version = "1.47.1", default-features = false, features = ["sync"] }
