@@ -32,6 +32,10 @@ pub use clankerdiff_core::FocusPane as ViewerPane;
 pub struct RunCommand(pub DiffReviewCommand);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Sidebar, theme controls, review bar and wrapping are independent options"
+)]
 pub struct DiffViewerOptions {
     pub sidebar_width: Option<f32>,
     pub sidebar_collapsed: bool,
