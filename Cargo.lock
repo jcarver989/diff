@@ -1588,6 +1588,7 @@ dependencies = [
  "http",
  "js-sys",
  "rand 0.10.5",
+ "serde",
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite 0.30.0",
