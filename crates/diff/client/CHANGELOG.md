@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.15](https://github.com/jcarver989/diff/compare/clankerdiff-client-v0.10.14...clankerdiff-client-v0.10.15) - 2026-12-23
+
+### Added
+
+- *(client)* serialize review state and compare snapshots separately
+
 ## [0.10.14](https://github.com/jcarver989/diff/compare/clankerdiff-client-v0.10.13...clankerdiff-client-v0.10.14) - 2026-12-16
 
 ### Other

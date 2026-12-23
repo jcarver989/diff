@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.15](https://github.com/jcarver989/diff/compare/clankerdiff-core-v0.10.14...clankerdiff-core-v0.10.15) - 2026-12-23
+
+### Added
+
+- *(client)* serialize review state and compare snapshots separately
+
+### Fixed
+
+- *(rouge)* keep the file tree toggle in place as the panel closes
+
 ## [0.10.14](https://github.com/jcarver989/diff/compare/clankerdiff-core-v0.10.13...clankerdiff-core-v0.10.14) - 2026-12-16
 
 ### Added
