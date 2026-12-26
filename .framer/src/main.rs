@@ -1,12 +1,10 @@
-use diff_framer::{CRATES, ROUGE_LINUX_PACKAGES, RougeApp};
-use framer::github::{Dependabot, DependabotUpdate, Step};
+use diff_framer::{CRATES, RougeApp};
+use framer::github::{Dependabot, DependabotUpdate};
 use framer::rust::{Level, Lints};
-use framer::toml_edit::{Array, ArrayOfTables, InlineTable, Item, Table, Value};
+use framer::toml_edit::{ArrayOfTables, Item, Table};
 use framer::{KeyPath, Project, TomlKeys};
-use framer_presets::{Ci, CompilingJob, Dist, Release, ReleasePlz, Rust, RustMonorepo, Rustfmt, Tools, Workspace};
+use framer_presets::{Ci, CompilingJob, Release, ReleasePlz, Rust, RustMonorepo, Rustfmt, Tools, Workspace};
 use std::process::ExitCode;
-
-const CLI_PACKAGE: &str = "clankerdiff-cli";
 
 fn main() -> ExitCode {
     let monorepo = RustMonorepo::new()
@@ -20,7 +18,10 @@ fn main() -> ExitCode {
         .without_conventions()
         .release(release());
     let rouge = RougeApp::new(".").crates(
-        CRATES.iter().map(|(name, _)| *name).filter(|name| !matches!(*name, "clankerdiff-remote" | "clankerdiff-web")),
+        CRATES
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| !matches!(*name, "clankerdiff-engine" | "clankerdiff-markdown" | "clankerdiff-symbols")),
     );
 
     let mut project = Project::new();
@@ -28,8 +29,6 @@ fn main() -> ExitCode {
     project.apply(rouge);
     project.add(TomlKeys::new("release-plz.toml").set_item("package", Item::ArrayOfTables(released_packages())));
     configure_cargo(&mut project);
-    configure_dist_tasks(&mut project);
-    project.toml("clippy.toml").set("disallowed-methods", disallowed_radii());
     project.synth()
 }
 
@@ -38,18 +37,43 @@ fn configure_cargo(project: &mut Project) {
         .toml("Cargo.toml")
         .set("workspace.lints.cargo.unused_dependencies", "deny")
         .set("workspace.lints.cargo.unused_workspace_dependencies", "deny");
-    let mut dependencies = TomlKeys::new("Cargo.toml");
-    for name in ["clankerdiff-remote", "clankerdiff-web", "open", "pulldown-cmark", "schemars", "tree-sitter"] {
+    let mut dependencies =
+        TomlKeys::new("Cargo.toml").set(KeyPath::new(["workspace", "dependencies", "schemars"]), "1.2.3");
+    for name in [
+        "clankerdiff-ui-core",
+        "arborium-theme",
+        "nucleo-matcher",
+        "rouge-theme",
+        "clankerdiff-engine",
+        "clankerdiff-markdown",
+        "async-channel",
+        "http",
+        "rand",
+        "clankerdiff-symbols",
+        "bitflags",
+        "console_error_panic_hook",
+        "criterion",
+        "crossterm",
+        "imbl",
+        "log",
+        "ratatui",
+        "shlex",
+        "unicode-segmentation",
+        "unicode-width",
+        "wasm-bindgen",
+        "web-sys",
+        "web-time",
+        "open",
+        "pulldown-cmark",
+        "tree-sitter",
+    ] {
         dependencies = dependencies.set_item(KeyPath::new(["workspace", "dependencies", name]), Item::None);
     }
     project.add(dependencies);
 }
 
 fn workspace() -> Workspace {
-    Workspace::new()
-        .members(["crates/util/*", "crates/ui/*", "crates/diff/*"])
-        .extra_manifests(["tests/consumer-fixture/Cargo.toml"])
-        .repository("https://github.com/jcarver989/diff")
+    Workspace::new().members(["crates/util/*", "crates/diff/*"]).repository("https://github.com/jcarver989/diff")
 }
 
 fn lints() -> Lints {
@@ -58,27 +82,9 @@ fn lints() -> Lints {
         .rust("unsafe_code", Level::Forbid)
 }
 
-fn disallowed_radii() -> Array {
-    let mut entry = InlineTable::new();
-    entry.insert("path", "rouge_render::Corners::all".into());
-    entry.insert("reason", "use a shared radius token from rouge_widgets::tokens".into());
-    entry.insert("allow-invalid", true.into());
-    [Value::InlineTable(entry)].into_iter().collect()
-}
-
-fn configure_dist_tasks(project: &mut Project) {
-    project
-        .toml("mise.toml")
-        .set("tasks.dist-generate.run", "python3 scripts/generate-dist-workflow.py")
-        .set("tasks.dist-check.run", "python3 scripts/generate-dist-workflow.py --check");
-}
-
 fn released_packages() -> ArrayOfTables {
-    let libraries = CRATES
-        .iter()
-        .filter(|(_, path)| !path.ends_with("/desktop") && !path.ends_with("/web"))
-        .map(|(name, _)| released_package(name, "publish"));
-    libraries.chain([released_package(CLI_PACKAGE, "git_only")]).collect()
+    let libraries = CRATES.iter().map(|(name, _)| released_package(name, "publish"));
+    libraries.collect()
 }
 
 fn released_package(name: &str, mode: &str) -> Table {
@@ -94,19 +100,14 @@ fn rustfmt() -> Rustfmt {
 }
 
 fn ci() -> Ci {
-    Ci::new().setup(RougeApp::linux_dependencies()).compiling_job(features_job())
+    Ci::new().compiling_job(features_job())
 }
 
 fn dependabot() -> Dependabot {
     let mut dependabot = Dependabot::new();
-    for (ecosystem, directory) in [
-        ("cargo", "/"),
-        ("cargo", "/.framer"),
-        ("cargo", "/tests/consumer-fixture"),
-        ("cargo", "/tests/rouge-consumer-fixture"),
-        ("github-actions", "/"),
-        ("rust-toolchain", "/"),
-    ] {
+    for (ecosystem, directory) in
+        [("cargo", "/"), ("cargo", "/.framer"), ("github-actions", "/"), ("rust-toolchain", "/")]
+    {
         dependabot = dependabot.update(
             DependabotUpdate::new(ecosystem)
                 .directory(directory)
@@ -121,26 +122,16 @@ fn dependabot() -> Dependabot {
 
 fn features_job() -> CompilingJob {
     CompilingJob::new("features", "Minimal features", "feature-check")
-        .step(Step::run("mise run remote-test").name("Test remote backend and headless CLI"))
 }
 
 fn release() -> Release {
     let release_plz = ReleasePlz::new()
         .app_token_secrets("RELEASE_AUTOMATION_APP_ID", "RELEASE_AUTOMATION_APP_PRIVATE_KEY")
         .publish_to_crates_io()
-        .setup(RougeApp::linux_dependencies())
         .set("dependencies_update", false)
         .set("release", false)
         .set("git_only", false)
         .set("publish", false)
         .set("semver_check", false);
-    let apt: InlineTable = ROUGE_LINUX_PACKAGES.into_iter().map(|package| (package, Value::from("*"))).collect();
-    let runners: InlineTable = [("aarch64-apple-darwin", Value::from("macos-15"))].into_iter().collect();
-    Release::new().release_plz(release_plz).dist(
-        Dist::new()
-            .version("0.31.0")
-            .allow_dirty_ci()
-            .set("system-dependencies.apt", Value::InlineTable(apt))
-            .set("github-custom-runners", Value::InlineTable(runners)),
-    )
+    Release::new().release_plz(release_plz)
 }

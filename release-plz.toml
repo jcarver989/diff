@@ -21,32 +21,12 @@ release = true
 publish = true
 
 [[package]]
-name = "clankerdiff-remote"
-release = true
-publish = true
-
-[[package]]
 name = "clankerdiff-lspd"
 release = true
 publish = true
 
 [[package]]
-name = "clankerdiff-ui-core"
-release = true
-publish = true
-
-[[package]]
 name = "clankerdiff-core"
-release = true
-publish = true
-
-[[package]]
-name = "clankerdiff-protocol"
-release = true
-publish = true
-
-[[package]]
-name = "clankerdiff-client"
 release = true
 publish = true
 
@@ -61,7 +41,7 @@ release = true
 publish = true
 
 [[package]]
-name = "clankerdiff-server"
+name = "clankerdiff-engine"
 release = true
 publish = true
 
@@ -74,18 +54,3 @@ publish = true
 name = "clankerdiff-symbols"
 release = true
 publish = true
-
-[[package]]
-name = "clankerdiff-rouge"
-release = true
-publish = true
-
-[[package]]
-name = "clankerdiff-ratatui"
-release = true
-publish = true
-
-[[package]]
-name = "clankerdiff-cli"
-release = true
-git_only = true
