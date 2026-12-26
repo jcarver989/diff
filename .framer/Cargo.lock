@@ -41,9 +41,9 @@ dependencies = [
 
 [[package]]
 name = "framer-presets"
-version = "0.1.5"
+version = "0.1.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa7f05c5a3a0aa01ec913f877e96569425f3155285cb04486cc2cbf8479bc211"
+checksum = "c07aae8d04ccc617cf3cb6e739e571cc9dc5434778569d2ff59130d71ff925c8"
 dependencies = [
  "framer",
 ]
