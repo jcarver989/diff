@@ -1,7 +1,7 @@
 [package]
 name = "clankerdiff-engine"
 description = "Native repository engine for clankerdiff"
-version = "0.10.18"
+version = "0.10.19"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

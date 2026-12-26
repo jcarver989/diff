@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.16](https://github.com/jcarver989/diff/compare/clankerdiff-git-v0.10.15...clankerdiff-git-v0.10.16) - 2026-12-26
+
+### Other
+
+- *(deps)* declare required Tokio features in each native library
+
 ## [0.10.15](https://github.com/jcarver989/diff/compare/clankerdiff-git-v0.10.14...clankerdiff-git-v0.10.15) - 2026-12-23
 
 ### Other

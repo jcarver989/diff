@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.13](https://github.com/jcarver989/diff/compare/clankerdiff-lspd-v0.10.12...clankerdiff-lspd-v0.10.13) - 2026-12-26
+
+### Other
+
+- *(deps)* declare required Tokio features in each native library
+
 ## [0.10.12](https://github.com/jcarver989/diff/compare/clankerdiff-lspd-v0.10.11...clankerdiff-lspd-v0.10.12) - 2026-12-15
 
 ### Other
