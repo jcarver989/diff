@@ -19,9 +19,9 @@ clankerdiff-core.workspace = true
 clankerdiff-fswatch.workspace = true
 clankerdiff-git.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "sync"] }
 
 [dev-dependencies]
 clankerdiff-watch = { path = ".", features = ["test-support"] }
 clankerdiff-git = { workspace = true, features = ["test-support"] }
-tokio.workspace = true
+tokio = { workspace = true, features = ["time"] }

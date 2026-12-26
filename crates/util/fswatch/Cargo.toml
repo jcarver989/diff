@@ -14,8 +14,7 @@ workspace = true
 ignore.workspace = true
 notify.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 
 [dev-dependencies]
 tempfile.workspace = true
-tokio.workspace = true
