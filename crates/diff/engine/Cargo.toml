@@ -1,0 +1,26 @@
+[package]
+name = "clankerdiff-engine"
+description = "Native repository engine for clankerdiff"
+version = "0.10.18"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clankerdiff-core.workspace = true
+clankerdiff-git.workspace = true
+clankerdiff-lspd.workspace = true
+clankerdiff-watch.workspace = true
+lsp-types.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "macros", "sync", "time"] }
+
+[dev-dependencies]
+clankerdiff-core = { workspace = true, features = ["test-support"] }
+clankerdiff-lspd = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["rt"] }
+clankerdiff-git = { workspace = true, features = ["test-support"] }

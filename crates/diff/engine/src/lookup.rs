@@ -1,4 +1,4 @@
-use crate::server::Context;
+use crate::Context;
 use clankerdiff_core::{
     DefinitionRequest, DefinitionTarget, DiffDocument, DiffSide, LookupAnswer, LookupFailure, LookupRequest,
     LookupStatus, LookupUnavailable, RepoPath, Resolution, SourceDocument, SourcePath, SourceUnavailable,
@@ -18,11 +18,9 @@ use std::{
 use thiserror::Error;
 use tokio::{
     fs,
-    task::JoinSet,
     time::{Instant, timeout_at},
 };
 
-const MAX_RUNNING: usize = 32;
 const HOVER_GRACE: Duration = Duration::from_secs(1);
 const RUST_LIBRARY: &str = "/lib/rustlib/src/rust/library/";
 const CARGO_REGISTRY: &str = "/.cargo/registry/src/";
@@ -30,9 +28,7 @@ const NODE_MODULES: &str = "/node_modules/";
 const GO_MODULES: &str = "/pkg/mod/";
 
 #[derive(Debug, Error)]
-pub(crate) enum LookupError {
-    #[error("too many lookups are already running")]
-    Busy,
+pub enum LookupError {
     #[error("unknown external source {0}")]
     UnknownExternal(u64),
     #[error("{path} cannot be shown: {reason}")]
@@ -43,14 +39,17 @@ type Externals = Vec<(u64, PathBuf)>;
 
 #[derive(Default)]
 pub(crate) struct Lookups {
-    running: JoinSet<(u64, Result<LookupAnswer, LookupError>, Externals)>,
     externals: HashMap<u64, PathBuf>,
     clients: HashMap<WorkspaceKey, LspClient>,
 }
 
 impl Lookups {
-    pub(crate) fn submit(&mut self, context: &Context, id: u64, request: LookupRequest, snapshot: Arc<DiffDocument>) {
-        let busy = self.running.len() >= MAX_RUNNING;
+    pub(crate) async fn lookup(
+        &mut self,
+        context: &Context,
+        request: LookupRequest,
+        snapshot: Arc<DiffDocument>,
+    ) -> Result<LookupAnswer, LookupError> {
         let external = match &request {
             LookupRequest::Source(SourcePath::External { id, .. }) => self.externals.get(id).cloned(),
             _ => None,
@@ -63,30 +62,19 @@ impl Lookups {
         };
         let lookup =
             Request { repository: context.repository.clone(), client, snapshot, timeout: context.lookup_timeout };
-        self.running.spawn(async move {
-            match request {
-                LookupRequest::Source(_) if busy => (id, Err(LookupError::Busy), Vec::new()),
-                LookupRequest::Source(source) => (id, lookup.source(&source, external).await, Vec::new()),
-                LookupRequest::Definition(_) if busy => {
-                    (id, Ok(LookupAnswer::Definition(Resolution::failed(LookupFailure::Busy))), Vec::new())
-                }
-                LookupRequest::Definition(definition) => {
-                    let (resolution, externals) = lookup.definition(&definition).await;
-                    (id, Ok(LookupAnswer::Definition(resolution)), externals)
-                }
+        match request {
+            LookupRequest::Source(source) => lookup.source(&source, external).await,
+            LookupRequest::Definition(definition) => {
+                let (resolution, externals) = lookup.definition(&definition).await;
+                self.externals.extend(externals);
+                Ok(LookupAnswer::Definition(resolution))
             }
-        });
+        }
     }
 
     fn client(&mut self, path: &Path) -> Option<LspClient> {
         let workspace = WorkspaceKey::resolve(path, LanguageId::from_path(path)?);
         Some(self.clients.entry(workspace).or_insert_with_key(|workspace| LspClient::new(workspace.clone())).clone())
-    }
-
-    pub(crate) async fn next(&mut self) -> Option<(u64, Result<LookupAnswer, LookupError>)> {
-        let (id, answer, externals) = self.running.join_next().await?.ok()?;
-        self.externals.extend(externals);
-        Some((id, answer))
     }
 }
 
