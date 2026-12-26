@@ -6,6 +6,7 @@ use std::fmt;
 pub const ALL_BRANCH_CHANGES: &str = "All branch changes";
 pub const UNCOMMITTED_CHANGES: &str = "Uncommitted changes";
 
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct CommitId(String);
@@ -46,6 +47,7 @@ impl fmt::Display for CommitId {
     }
 }
 
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReviewTarget {

@@ -9,15 +9,16 @@ repository.workspace = true
 
 [features]
 test-support = []
+schema = ["dep:schemars"]
 
 [lints]
 workspace = true
 
 [dependencies]
 clankerdiff-fingerprint.workspace = true
-clankerdiff-ui-core.workspace = true
 diffy.workspace = true
 serde.workspace = true
+schemars = { workspace = true, optional = true }
 similar.workspace = true
 thiserror.workspace = true
 

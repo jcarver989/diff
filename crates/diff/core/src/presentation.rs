@@ -271,7 +271,25 @@ impl ContentProjection {
     }
 }
 
-pub use clankerdiff_ui_core::DiffTone;
+/// Semantic tint for a diff cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DiffTone {
+    Context,
+    Added,
+    Removed,
+    Meta,
+}
+
+impl DiffTone {
+    #[must_use]
+    pub const fn marker(self) -> char {
+        match self {
+            Self::Added => '+',
+            Self::Removed => '-',
+            Self::Context | Self::Meta => ' ',
+        }
+    }
+}
 
 /// Stable identity for a presented row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -702,7 +720,7 @@ fn index_rows(rows: &[PresentedRow]) -> (RowIndex, RowIndex) {
     (anchor_rows, source_rows)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewportAnchor {
     row: RowId,
     source: Option<SourceLocation>,

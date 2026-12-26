@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The side of a patch to which a line or comment belongs.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, PartialOrd, Ord)]
 pub enum DiffSide {
     Old,

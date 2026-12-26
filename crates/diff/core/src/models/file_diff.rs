@@ -6,6 +6,7 @@ use std::{borrow::Cow, collections::BTreeSet, ffi::OsStr, path::Path, sync::Arc}
 const FILE_CONTENT_DOMAIN: &[u8] = b"diff-file-content-v1";
 
 /// Git's file operation classification.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FileStatus {
     Modified,
@@ -31,6 +32,7 @@ impl FileStatus {
 }
 
 /// Index/worktree staging state.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StageState {
     Unstaged,
@@ -39,6 +41,7 @@ pub enum StageState {
 }
 
 /// A file mode change, represented as Git's six-digit mode string.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModeChange {
     pub old: Option<String>,
@@ -50,6 +53,7 @@ pub struct ModeChange {
 /// `old_source` and `new_source` hold the complete versions of each side.
 /// When both are available the hunks are derived from them, so equal sides
 /// imply equal hunks; otherwise the hunks are the patch as supplied.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileDiff {
     pub old_path: Option<RepoPath>,

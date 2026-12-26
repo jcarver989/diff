@@ -2,6 +2,7 @@ use super::{PatchLine, PatchLineKind};
 use serde::{Deserialize, Serialize};
 
 /// A unified-diff hunk.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hunk {
     pub header: String,

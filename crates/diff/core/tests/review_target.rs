@@ -1,3 +1,5 @@
+#![cfg(feature = "test-support")]
+
 use clankerdiff_core::{
     CommitId, DiffScope, PageKind, ReviewTarget, UNCOMMITTED_CHANGES,
     testing::{DocumentBuilder, commit_id},

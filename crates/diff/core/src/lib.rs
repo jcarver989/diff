@@ -1,8 +1,9 @@
 pub mod anchor;
 pub mod base_picker;
 pub mod commands;
-pub mod commit_picker;
+pub mod commit_page;
 pub mod content;
+pub mod document;
 pub mod error;
 pub mod file_tree;
 pub mod keymap;
@@ -21,11 +22,12 @@ pub use anchor::LineAnchor;
 pub use base_picker::{BaseOption, base_options};
 pub use clankerdiff_fingerprint::{Fingerprint, FingerprintError, join_lines};
 pub use commands::{CommandContext, DiffReviewCommand, FocusPane, InteractionPhase, ReviewCapabilities, ReviewCommand};
-pub use commit_picker::{CommitPage, CommitPicker, format_age};
+pub use commit_page::{CommitPage, format_age};
 pub use content::{
     MAX_SOURCE_FILE_BYTES, MAX_SOURCE_FILE_LINES, SourceDocument, SourceLineRef, SourceLocation, SourceResult,
     SourceUnavailable,
 };
+pub use document::{DocumentError, DocumentReplica, DocumentUpdate, FileEntry, SentDocument, capabilities};
 pub use error::{CommitIdError, DiffError, ParseDiffScopeError, RepoPathError};
 pub use file_tree::{FileTree, FileTreeEntry, tree_order};
 pub use keymap::{

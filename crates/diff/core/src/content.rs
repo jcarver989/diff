@@ -21,6 +21,7 @@ pub struct SourceLineRef {
 }
 
 /// A durable source coordinate within the current review snapshot.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SourceLocation {
     pub path: RepoPath,
@@ -32,7 +33,9 @@ pub struct SourceLocation {
 ///
 /// The source text is retained as one allocation. `line_starts` makes line lookup
 /// and byte spans constant time without copying or normalizing the document.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "schema", schemars(with = "String"))]
 pub struct SourceDocument {
     text: Arc<str>,
     line_starts: Arc<[usize]>,
@@ -180,6 +183,7 @@ impl SourceDocument {
 }
 
 /// Why a complete source version cannot be displayed.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 pub enum SourceUnavailable {
     #[error("source version is absent")]

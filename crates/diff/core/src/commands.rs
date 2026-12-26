@@ -21,6 +21,7 @@ pub enum InteractionPhase {
     RepositoryPrompt,
 }
 
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[expect(clippy::struct_excessive_bools, reason = "Capabilities are independent flags")]

@@ -2,6 +2,7 @@ use super::{BaseCandidate, BaseHealth, BaseSelection, CommitId, DiffScope, Revie
 use serde::{Deserialize, Serialize};
 use std::{iter::Sum, ops::AddAssign};
 
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LineStat {
     pub added: usize,
@@ -27,6 +28,7 @@ impl Sum for LineStat {
     }
 }
 
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommitSummary {
     pub id: CommitId,
@@ -39,6 +41,7 @@ pub struct CommitSummary {
     pub committed_at: Option<i64>,
 }
 
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommitStack {
     pub base_ref: String,

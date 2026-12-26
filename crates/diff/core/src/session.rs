@@ -3,7 +3,7 @@ use crate::{
     DiffReviewCommand, DiffReviewEvent, DiffScope, DiffSide, FileDiff, Layout, LineAnchor, PageLabel,
     PresentationOptions, PresentedCell, PresentedRow, RepoPath, Review, ReviewCommand, ReviewTarget, RowId,
     SourceFocus, SourceLocation, SourcePath, TargetLocation, UNCOMMITTED_CHANGES, ViewMode, commit_description,
-    commit_picker::format_age,
+    commit_page::format_age,
 };
 use navigation::{Navigation, PendingReference};
 use std::{ops::Range, sync::Arc, time::Duration};

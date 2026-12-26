@@ -11,10 +11,12 @@ pub enum LookupRequest {
     Source(SourcePath),
 }
 
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct DefinitionRequest {
     pub at: SourceLocation,
     pub column: usize,
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub content: Fingerprint,
 }
 
@@ -37,6 +39,7 @@ pub enum LookupReply {
     Source { token: u64, path: SourcePath, result: Result<Arc<SourceDocument>, String> },
 }
 
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Resolution {
     pub targets: Vec<DefinitionTarget>,
@@ -47,6 +50,7 @@ pub struct Resolution {
     pub current_version: bool,
 }
 
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LookupStatus {
@@ -56,6 +60,7 @@ pub enum LookupStatus {
     Failed(LookupFailure),
 }
 
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Error)]
 #[serde(rename_all = "snake_case")]
 pub enum LookupUnavailable {
@@ -69,6 +74,7 @@ pub enum LookupUnavailable {
     SourceUnavailable,
 }
 
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Error)]
 #[serde(rename_all = "snake_case")]
 pub enum LookupFailure {
@@ -80,12 +86,14 @@ pub enum LookupFailure {
     Server(String),
 }
 
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DefinitionTarget {
     pub location: TargetLocation,
     pub preview: Option<String>,
 }
 
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TargetLocation {
     pub path: SourcePath,
@@ -93,6 +101,7 @@ pub struct TargetLocation {
     pub line_number: usize,
 }
 
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SourcePath {

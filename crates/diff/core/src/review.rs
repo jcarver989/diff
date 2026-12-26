@@ -307,6 +307,7 @@ pub fn format_review(review: &Review, options: &AgentFeedbackOptions) -> String 
 ///
 /// Renderers emit intents but never execute Git themselves. Embedding hosts
 /// execute the action and install a refreshed [`crate::DiffDocument`] snapshot.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RepositoryAction {
     StagePaths(Vec<RepoPath>),

@@ -1,5 +1,4 @@
 use crate::{CommitTitle, LineStat, ReviewTarget};
-use clankerdiff_ui_core::{PickerOption, PickerState};
 
 const MINUTE: u64 = 60;
 const HOUR: u64 = 60 * MINUTE;
@@ -31,46 +30,6 @@ impl CommitPage {
     #[must_use]
     pub fn id_label(&self) -> &str {
         self.short_id.as_deref().unwrap_or(if self.is_working_tree() { "working tree" } else { "branch" })
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CommitPicker {
-    pages: Vec<CommitPage>,
-    picker: PickerState,
-}
-
-impl CommitPicker {
-    #[must_use]
-    pub fn new(pages: Vec<CommitPage>) -> Option<Self> {
-        if pages.is_empty() {
-            return None;
-        }
-        let options = pages.iter().map(|page| PickerOption::new(page.subject.clone())).collect();
-        let mut picker = PickerState::new(options).unfiltered();
-        if let Some(current) = pages.iter().position(|page| page.current) {
-            picker.highlight(current);
-        }
-        Some(Self { pages, picker })
-    }
-
-    #[must_use]
-    pub fn pages(&self) -> &[CommitPage] {
-        &self.pages
-    }
-
-    #[must_use]
-    pub const fn picker(&self) -> &PickerState {
-        &self.picker
-    }
-
-    #[must_use]
-    pub fn highlighted(&self) -> usize {
-        self.picker.highlighted().unwrap_or_default()
-    }
-
-    pub fn move_by(&mut self, delta: isize) {
-        self.picker.move_by(delta);
     }
 }
 

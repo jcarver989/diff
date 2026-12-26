@@ -1,9 +1,10 @@
 use super::DiffSide;
-use clankerdiff_ui_core::DiffTone;
+use crate::DiffTone;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 /// A line's semantic patch kind.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PatchLineKind {
     HunkHeader,
@@ -47,6 +48,7 @@ impl PatchLineKind {
 }
 
 /// A line in a hunk, including canonical old/new numbering.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PatchLine {
     pub kind: PatchLineKind,
