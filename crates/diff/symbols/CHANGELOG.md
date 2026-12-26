@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.16](https://github.com/jcarver989/diff/compare/clankerdiff-symbols-v0.10.15...clankerdiff-symbols-v0.10.16) - 2026-12-26
+
+### Other
+
+- updated the following local packages: clankerdiff-core
+
 ## [0.10.15](https://github.com/jcarver989/diff/compare/clankerdiff-symbols-v0.10.14...clankerdiff-symbols-v0.10.15) - 2026-12-23
 
 ### Other
