@@ -1,39 +1,25 @@
-# ClankerDiff
+# ClankerDiff libraries
 
-Clankerdiff is a beautiful diff-viewer that lets you send PR-style comments to your coding agent. It runs on the desktop, in the terminal and on the web.
+This repository contains headless Rust libraries for working with repository diffs, review documents, Git history, filesystem watching, and Markdown. Foxfire hosts the repository block and reusable review views. There is no standalone Diff application or network server.
 
-![Clankerdiff desktop diff view with syntax highlighting and an inline review comment.](crates/diff/cli/assets/clankerdiff-desktop.png)
+## Workspace crates
 
-For **macOS (Apple Silicon)** and **Linux (x86_64 / ARM64)**:
+Crates are grouped by domain under `crates/`:
 
-```sh
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/jcarver989/diff/releases/download/clankerdiff-cli-v0.3.2/clankerdiff-cli-installer.sh | sh
-```
-
-See the [ClankerDiff README](crates/diff/cli/README.md) for usage, the agent skill and keyboard shortcuts.
-
-## Repository layout
-
-This repository also holds the Rouge building blocks ClankerDiff is made of, which other apps use too. Crates are grouped by domain under `crates/`:
-
-| Domain | Crates | What's there |
+| Domain | Crates | Purpose |
 | --- | --- | --- |
-| `util/` | `fingerprint`, `remote` | General-purpose crates with no UI and no diff concepts. |
-| `ui/` | `core`, `syntax` | Themes and syntax highlighting. |
-| `diff/` | `core`, `protocol`, `client`, `git`, `watch`, `server`, `markdown`, `rouge`, `ratatui`, `cli`, `desktop`, `web` | The diff and markdown review domain, its renderers and the ClankerDiff apps. |
+| `util/` | `fingerprint`, `fswatch`, `lspd` | General-purpose utilities and language-server integration. |
+| `diff/` | `core`, `git`, `watch`, `engine`, `markdown`, `symbols` | Diff/review models, document replication, repository engine, Git integration, watching, Markdown, and symbol support. |
 
-A crate may depend only on its own domain or a lower one (`util` < `ui` < `diff`), which `mise run layer-check` enforces. See [AGENTS.md](AGENTS.md) for conventions.
-
-## Building the migration branch
-
-The checked-in sources are midway through a [hard cutover to Rouge](migration-plan.md). The desktop and browser targets do not build yet; the release linked above predates the cutover. For a headless build, use `cargo build -p clankerdiff-cli --no-default-features`.
-
-All workspace commands require Rust 1.100.0. Install [mise](https://mise.jdx.dev/), then run `mise trust` and `mise install` from the repository root. Use `mise tasks` to list available tasks and `mise run <task>` to run one. Rouge dependencies are fetched from crates.io; a sibling checkout is not required. Local binary packaging uses cargo-dist. Downstream consumers must adopt the renamed crates and Rouge APIs; the rename alone does not port their UI code.
-
-The shared design system (`rouge-widgets`) and its renderer-neutral theme types (`rouge-theme`) live in the Rouge repository. To run the component gallery, clone Rouge into `../rouge` and use a graphical session:
+The workspace libraries can be built and tested with Cargo:
 
 ```sh
-cargo run --manifest-path ../rouge/Cargo.toml -p rouge-widgets --example component_gallery
+cargo check --workspace --all-targets --all-features
+cargo test --workspace --all-features
 ```
 
-For a native presentation smoke test, set `ROUGE_EXIT_AFTER_FRAMES=4` before the command. The gallery is the only shared-crate target that uses the native Rouge application facade; the library can be checked for `wasm32-unknown-unknown` independently.
+Open a repository with `clankerdiff_engine::RepositoryEngine::open(path, EngineOptions::default()).await?`. The initial comparison covers both staged and unstaged changes. Use `select` to switch targets, or `engine(target)` to create an independent comparison sharing the original engine’s watcher and base. Keep the original engine alive until comparisons finish. `current` reads the latest snapshot and `changed` waits for updates.
+
+`clankerdiff_core::SentDocument` and `DocumentReplica` encode and apply ordered `DocumentUpdate` values. Use one pair per comparison and reset both after losing an update. Hosts own transport, session lifecycle and review completion.
+
+Install [mise](https://mise.jdx.dev/) to use repository tasks (`mise tasks`, then `mise run <task>`). Rust 1.100.0 is required. See [AGENTS.md](AGENTS.md) for development conventions and [migration-plan.md](migration-plan.md) for historical migration context.

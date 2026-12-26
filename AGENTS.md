@@ -1,6 +1,6 @@
 # Diff
 
-This repository holds Diff, a performant diff tool with comment support, and the reusable crates it is built from. Diff's CLI runs in a TUI (ratatui) or Desktop (Rouge), while the standalone Web frontend (Rouge) supports hosted use cases. Other apps (j-terminal, aether) consume the `util/` and `ui/` crates directly.
+This repository holds the headless comparison, Git and review libraries. The repository block, remote machine inventory, palettes, pickers and review presenters live in Foxfire. There are no standalone Diff products.
 
 The Rouge design system (`rouge-widgets`), its renderer-neutral theme types (`rouge-theme`), Tree-sitter syntax highlighting (`rouge-syntax`) and Markdown parsing (`rouge-markdown`) live in the sibling Rouge repository, not here. Code that any Rouge app could use without diff concepts belongs there.
 
@@ -8,11 +8,10 @@ The Rouge design system (`rouge-widgets`), its renderer-neutral theme types (`ro
 
 Crates are grouped by domain under `crates/`:
 
-- `crates/util/`: general-purpose crates with no UI and no diff concepts (`fingerprint`, `remote`).
-- `crates/ui/`: review themes (diff, markdown and syntax palettes built on `rouge-theme` and `rouge-syntax`) (`core`).
-- `crates/diff/`: the diff and markdown review domain (`core`, `protocol`, `client`, `git`, `watch`, `server`, `markdown`, `rouge`, `ratatui`, `cli`, `desktop`, `web`).
+- `crates/util/`: general-purpose crates with no UI and no diff concepts (`fingerprint`, `fswatch`, `lspd`).
+- `crates/diff/`: the diff and markdown review domain (`core`, `git`, `watch`, `engine`, `markdown`, `symbols`).
 
-A crate may depend only on crates in its own domain or a lower one: `util` < `ui` < `diff`. `mise run layer-check` enforces this. Put new code in the lowest domain it fits; anything another app could use without diff concepts belongs in `ui/` or `util/`.
+A crate may depend only on crates in its own domain or a lower one: `util` < `diff`. `mise run layer-check` enforces this. Put new code in the lowest domain it fits; anything another app could use without diff concepts belongs in `util/`.
 
 Internal crates are declared once in the root `[workspace.dependencies]`; reference them with `.workspace = true`.
 
@@ -20,7 +19,7 @@ Each crate owns its `version` in its own `Cargo.toml`; don't use `version.worksp
 
 ## Generated configuration
 
-[framer](https://github.com/jcarver989/framer) generates the repository's configuration from `.framer/src/main.rs`: the toolchain pin, rustfmt, clippy and nextest config, the tool pins and standard tasks in `mise.toml`, the workspace members, package settings, lints, profiles, Rouge versions and internal crate paths in `Cargo.toml`, the CI and release-plz workflows, Dependabot configuration, `dist-workspace.toml`, and the marked blocks in `.gitignore`. Generated files and blocks say so in a header; `.framer/manifest.json` lists the TOML keys Framer owns. Add project-specific tasks directly to `mise.toml`. Change `.framer/src/main.rs` and run `mise run framer` rather than editing them; `mise run framer-check` fails when they drift. `.framer/` depends on the `framer` and `framer-presets` crates from crates.io; CI runs `mise run framer-check`.
+[framer](https://github.com/jcarver989/framer) generates the repository's configuration from `.framer/src/main.rs`: the toolchain pin, rustfmt, clippy and nextest config, the tool pins and standard tasks in `mise.toml`, the workspace members, package settings, lints, profiles, Rouge versions and internal crate paths in `Cargo.toml`, the CI and release-plz workflows, Dependabot configuration, and the marked blocks in `.gitignore`. Generated files and blocks say so in a header; `.framer/manifest.json` lists the TOML keys Framer owns. Add project-specific tasks directly to `mise.toml`. Change `.framer/src/main.rs` and run `mise run framer` rather than editing them; `mise run framer-check` fails when they drift. `.framer/` depends on the `framer` and `framer-presets` crates from crates.io; CI runs `mise run framer-check`.
 
 `.framer/src/lib.rs` holds the `RougeApp` preset, which owns the crates.io Rouge dependencies (`ROUGE_CRATES`) and the internal crate paths (`CRATES`). It's a library so sibling apps such as j-terminal and aether can apply it later; when a crate moves, update `CRATES` and run `mise run framer`.
 
