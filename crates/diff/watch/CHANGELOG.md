@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0](https://github.com/jcarver989/diff/compare/clankerdiff-watch-v0.10.19...clankerdiff-watch-v0.11.0) - 2026-12-31
+
+### Fixed
+
+- align headless Diff crates on 0.11 and coordinate future releases
+
 ## [0.10.19](https://github.com/jcarver989/diff/compare/clankerdiff-watch-v0.10.18...clankerdiff-watch-v0.10.19) - 2026-12-26
 
 ### Other
