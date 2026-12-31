@@ -874,7 +874,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-engine"
-version = "0.10.19"
+version = "0.11.0"
 dependencies = [
  "clankerdiff-core",
  "clankerdiff-git",
@@ -908,7 +908,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-git"
-version = "0.10.16"
+version = "0.11.0"
 dependencies = [
  "clankerdiff-core",
  "clankerdiff-git",
@@ -944,7 +944,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-markdown"
-version = "0.10.16"
+version = "0.11.0"
 dependencies = [
  "clankerdiff-core",
  "clankerdiff-fingerprint",
@@ -956,7 +956,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-symbols"
-version = "0.10.16"
+version = "0.11.0"
 dependencies = [
  "clankerdiff-core",
  "rouge-syntax",
@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "clankerdiff-watch"
-version = "0.10.19"
+version = "0.11.0"
 dependencies = [
  "clankerdiff-core",
  "clankerdiff-fswatch",

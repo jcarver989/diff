@@ -83,15 +83,17 @@ fn lints() -> Lints {
 }
 
 fn released_packages() -> ArrayOfTables {
-    let libraries = CRATES.iter().map(|(name, _)| released_package(name, "publish"));
-    libraries.collect()
+    CRATES.iter().map(|(name, path)| released_package(name, path)).collect()
 }
 
-fn released_package(name: &str, mode: &str) -> Table {
+fn released_package(name: &str, path: &str) -> Table {
     let mut package = Table::new();
     package["name"] = framer::toml_edit::value(name);
     package["release"] = framer::toml_edit::value(true);
-    package[mode] = framer::toml_edit::value(true);
+    package["publish"] = framer::toml_edit::value(true);
+    if path.starts_with("crates/diff/") {
+        package["version_group"] = framer::toml_edit::value("diff");
+    }
     package
 }
 
@@ -132,6 +134,6 @@ fn release() -> Release {
         .set("release", false)
         .set("git_only", false)
         .set("publish", false)
-        .set("semver_check", false);
+        .set("semver_check", true);
     Release::new().release_plz(release_plz)
 }

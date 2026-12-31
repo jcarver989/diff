@@ -15,7 +15,7 @@ A crate may depend only on crates in its own domain or a lower one: `util` < `di
 
 Internal crates are declared once in the root `[workspace.dependencies]`; reference them with `.workspace = true`.
 
-Each crate owns its `version` in its own `Cargo.toml`; don't use `version.workspace = true`. release-plz bumps, tags (`<crate>-v<version>`) and publishes only the crates that changed and the crates that depend on them, and updates the matching `[workspace.dependencies]` versions.
+Each crate owns its `version` in its own `Cargo.toml`; don't use `version.workspace = true`. release-plz versions the crates in `crates/diff/` together because they share public core types. Utility crates version independently. Tags use `<crate>-v<version>`. Keep matching `[workspace.dependencies]` versions in sync.
 
 ## Generated configuration
 

@@ -8,7 +8,7 @@ git_tag_name = "{{ package }}-v{{ version }}"
 pr_branch_prefix = "release-plz/"
 pr_name = "chore: release"
 dependencies_update = false
-semver_check = false
+semver_check = true
 
 [[package]]
 name = "clankerdiff-fingerprint"
@@ -29,28 +29,34 @@ publish = true
 name = "clankerdiff-core"
 release = true
 publish = true
+version_group = "diff"
 
 [[package]]
 name = "clankerdiff-git"
 release = true
 publish = true
+version_group = "diff"
 
 [[package]]
 name = "clankerdiff-watch"
 release = true
 publish = true
+version_group = "diff"
 
 [[package]]
 name = "clankerdiff-engine"
 release = true
 publish = true
+version_group = "diff"
 
 [[package]]
 name = "clankerdiff-markdown"
 release = true
 publish = true
+version_group = "diff"
 
 [[package]]
 name = "clankerdiff-symbols"
 release = true
 publish = true
+version_group = "diff"
